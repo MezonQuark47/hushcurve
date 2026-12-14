@@ -16,13 +16,26 @@ const LINKS = [
 export function Masthead() {
   const path = usePathname();
   const { feed } = useFeedContext();
-  const chainId = useWallet((s) => s.chainId);
+  const { chainId, wallet, switching, switchToSepolia, error } = useWallet();
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const xverse = wallet ? /xverse/i.test(wallet.name) : false;
 
   return (
     <header className="mast">
       {onWrongNetwork(chainId) && (
-        <div className="banner">Your wallet is on another network. Switch it to Starknet {NETWORK_LABEL} to trade here.</div>
+        <div className="banner">
+          {xverse ? (
+            <>Xverse is on mainnet. Set Settings → Network → Testnet in the wallet, then reload this page.</>
+          ) : (
+            <>
+              Your wallet is on mainnet. Hushcurve runs on Starknet {NETWORK_LABEL}.{" "}
+              <button className="banner-btn" onClick={switchToSepolia} disabled={switching}>
+                {switching ? "Check your wallet…" : `Switch to ${NETWORK_LABEL}`}
+              </button>
+              {error && <span className="banner-note">{error}</span>}
+            </>
+          )}
+        </div>
       )}
       <div className="page">
         <div className="mast-row">

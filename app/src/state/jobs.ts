@@ -3,7 +3,7 @@ import { create } from "zustand";
 import type { Call } from "starknet";
 import type { Strk20Action } from "@/lib/actions";
 import { provider } from "@/lib/rpc";
-import { useWallet } from "./wallet";
+import { onWrongNetwork, useWallet } from "./wallet";
 
 export type JobStatus = "signing" | "pending" | "done" | "failed";
 
@@ -39,10 +39,20 @@ type Payload = { kind: "public"; calls: Call[] } | { kind: "private"; actions: S
  * Pool transactions verify a STARK proof on-chain, so the wait is longer than usual.
  */
 export async function submit(label: string, payload: Payload): Promise<boolean> {
-  const account = useWallet.getState().account;
+  const { account, chainId } = useWallet.getState();
   if (!account) return false;
 
   const id = nextId++;
+  // Never let a wallet sitting on mainnet sign one of these.
+  if (onWrongNetwork(chainId)) {
+    useJobs.setState((s) => ({
+      jobs: [
+        ...s.jobs.slice(-3),
+        { id, label, private: payload.kind === "private", status: "failed", error: "Your wallet is not on Sepolia. Nothing was sent." },
+      ],
+    }));
+    return false;
+  }
   useJobs.setState((s) => ({
     jobs: [...s.jobs.slice(-3), { id, label, private: payload.kind === "private", status: "signing" }],
   }));
@@ -77,6 +87,8 @@ const REASONS: Record<string, string> = {
   BAD_SYMBOL: "Tickers run from 1 to 12 characters.",
   BAD_IMAGE: "The image link is too long.",
   EXCEEDS_SOLD: "You cannot sell more than has been sold.",
+  NOT_REGISTERED: "This account is not registered with the pool yet. See the Vault for how to register.",
+  INVALID_REQUEST_PAYLOAD: "The wallet refused this request. If it was a registration, register from the wallet itself.",
 };
 
 function explain(message: string): string {

@@ -446,6 +446,22 @@ a {
   gap: 22px;
 }
 
+.ready-note {
+  margin: 22px 0 0;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+
+.ready-note b {
+  color: var(--ink);
+}
+
+.ready-note a {
+  color: var(--ink);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
 .exhibit {
   position: relative;
   align-self: start;
@@ -937,6 +953,7 @@ a {
 .slip {
   position: sticky;
   top: 20px;
+  align-self: start;
   background: var(--paper-hi);
   border: 1px solid var(--ink);
   padding: 22px 22px 20px;
@@ -1209,6 +1226,84 @@ a {
   border-bottom: 1px dotted var(--rule);
 }
 
+/* ---------- setup procedure ---------- */
+
+.procedure {
+  border: 1px solid var(--ink);
+  background: var(--paper-hi);
+  margin: 0 0 30px;
+}
+
+.procedure header {
+  display: flex;
+  justify-content: space-between;
+  padding: 12px 18px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.procedure ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.procedure li {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 13px 18px;
+  border-bottom: 1px dashed var(--rule);
+  color: var(--ink-3);
+}
+
+.procedure li:last-child {
+  border-bottom: none;
+}
+
+.procedure li.current {
+  color: var(--ink);
+  background: linear-gradient(90deg, rgba(243, 213, 78, 0.32), transparent 70%);
+}
+
+.procedure li.done {
+  color: var(--ink-2);
+}
+
+.procedure li.done b {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.procedure .n {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.procedure b {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 19px;
+}
+
+.procedure p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-2);
+  max-width: 46em;
+}
+
+.procedure .act {
+  justify-self: end;
+}
+
+.stamp.small {
+  font-size: 10px;
+  padding: 2px 7px 1px;
+  border-width: 2px;
+}
+
 /* ---------- vault ---------- */
 
 .vault {
@@ -1470,14 +1565,36 @@ a {
   height: 28px;
 }
 
-.picker-list small {
+.picker-list small.pick {
   margin-left: auto;
   font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.08em;
+  font-size: 9.5px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--ink-3);
   font-weight: 400;
+  color: var(--ink);
+  background: var(--marker);
+  padding: 3px 7px;
+}
+
+.picker-get {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.picker-get b {
+  color: var(--ink);
+}
+
+.picker-get:hover {
+  background: rgba(243, 213, 78, 0.3);
 }
 
 .banner {
@@ -1486,6 +1603,28 @@ a {
   font-size: 13px;
   padding: 9px 28px;
   text-align: center;
+}
+
+.banner-btn {
+  margin-left: 10px;
+  font-family: var(--sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--marker);
+  border: none;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.banner-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.banner-note {
+  margin-left: 12px;
+  color: var(--rule);
 }
 
 /* ---------- colophon ---------- */

@@ -1,0 +1,12 @@
+{
+  "network": "sepolia",
+  "launchpad": "0x01d10f9ec82f7ca4349d08877ff43628c2ae2355a98368c85ed5546667df59d5",
+  "deployTx": "0x0121f8e91011d2bbd5ffbd96f86005f5e4e4f5ee018a64f2ddb80bdd5eb51618",
+  "launchpadClass": "0x03cc116ba625d38a691be1bfc1eec92f5ebaa943ce345b521cbe6812cc9ef40b",
+  "tokenClass": "0x037cdd0d50b1e2146ff49a642286c3350cf3a220caff09f5333106c2191d2777",
+  "owner": "0x00ecda516ca395b2d1678828123de7a908bcd422526ce0173b75056ed21dc163",
+  "pool": "0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91",
+  "quoteToken": "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
+  "feeBps": 100,
+  "initialVirtualQuote": "30000000000000000000"
+}

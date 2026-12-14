@@ -27,7 +27,7 @@ export function Wire() {
             {[0, 1].map((copy) =>
               trades.map((t) => (
                 <Link key={`${copy}-${t.tx}-${t.token}`} href={`/t/${t.token}`} className="wire-item" aria-hidden={copy === 1}>
-                  <Party address={t.trader} chars={8} />
+                  <Party address={t.trader} chars={8} plain />
                   <span className={t.isBuy ? "buy" : "sell"}>{t.isBuy ? "bought" : "sold"}</span>
                   <b>
                     {compact(BigInt(t.tokens))} ${t.symbol}

@@ -20,6 +20,7 @@ type TokenAcc = {
 };
 
 type Index = {
+  launchpad: string;
   nextBlock: number;
   latestBlock: number;
   syncedAt: number;
@@ -33,14 +34,20 @@ const HOLDINGS_MS = 20_000;
 const BLOCK_SPAN = 20_000;
 
 const store = globalThis as unknown as { __hushIndex?: Index; __hushSync?: Promise<void> | null };
-const index: Index = (store.__hushIndex ??= {
-  nextBlock: LAUNCHPAD_FROM_BLOCK,
-  latestBlock: 0,
-  syncedAt: 0,
-  holdingsAt: 0,
-  tokens: new Map(),
-  trades: [],
-});
+
+// Survives hot reloads in dev, but starts over if the launchpad address changes.
+if (store.__hushIndex?.launchpad !== LAUNCHPAD) {
+  store.__hushIndex = {
+    launchpad: LAUNCHPAD,
+    nextBlock: LAUNCHPAD_FROM_BLOCK,
+    latestBlock: 0,
+    syncedAt: 0,
+    holdingsAt: 0,
+    tokens: new Map(),
+    trades: [],
+  };
+}
+const index: Index = store.__hushIndex;
 
 async function sync(): Promise<void> {
   if (Date.now() - index.syncedAt < FRESH_MS) return;

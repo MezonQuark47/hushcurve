@@ -1,8 +1,8 @@
 {
   "network": "sepolia",
-  "launchpad": "0x0",
-  "fromBlock": 0,
-  "tokenClass": "0x0",
-  "launchpadClass": "0x0",
-  "owner": "0x0"
+  "launchpad": "0x01d10f9ec82f7ca4349d08877ff43628c2ae2355a98368c85ed5546667df59d5",
+  "fromBlock": 19649704,
+  "tokenClass": "0x037cdd0d50b1e2146ff49a642286c3350cf3a220caff09f5333106c2191d2777",
+  "launchpadClass": "0x03cc116ba625d38a691be1bfc1eec92f5ebaa943ce345b521cbe6812cc9ef40b",
+  "owner": "0x00ecda516ca395b2d1678828123de7a908bcd422526ce0173b75056ed21dc163"
 }

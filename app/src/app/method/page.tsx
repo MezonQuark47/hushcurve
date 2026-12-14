@@ -97,6 +97,14 @@ export default function MethodPage() {
         plus the STRK raised are handed to a migrator that seeds the DEX pool. A 1% fee on each trade funds the protocol.
       </p>
 
+      <h2>Wallets</h2>
+      <p>
+        Private orders need a wallet that holds STRK20 notes and builds the proofs itself. Ready does this today and is what
+        Hushcurve is built around: it registers your viewing key, shields STRK, proves each order and hands it to a relayer.
+        The relayer charges a small fee from your shielded STRK, about 2 STRK per order on Sepolia. Xverse speaks the same
+        API but registers from its own screen. Any other Starknet wallet can still trade in the open.
+      </p>
+
       <h2>Limits worth knowing</h2>
       <ul>
         <li>Amounts are public. A very distinctive size right after a distinctive deposit can be matched by timing.</li>

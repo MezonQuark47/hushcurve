@@ -2,8 +2,8 @@
 import { createContext, useContext, useEffect } from "react";
 import { useFeed } from "@/hooks/data";
 import type { Feed } from "@/lib/types";
+import { discovery } from "@/state/discovery";
 import { lastWalletName, useWallet, type StarknetWallet } from "@/state/wallet";
-import { createStore } from "@starknet-io/get-starknet-discovery";
 
 type FeedContext = { feed: Feed | null; error: string | null; refresh: () => Promise<void> };
 
@@ -24,7 +24,7 @@ function useSilentReconnect() {
   useEffect(() => {
     const name = lastWalletName();
     if (!name) return;
-    const store = createStore({ eip1193Adapters: [] });
+    const store = discovery();
     const attempt = () => {
       const wallet = store.getWallets().find((w) => w.name === name);
       if (!wallet || useWallet.getState().account) return false;

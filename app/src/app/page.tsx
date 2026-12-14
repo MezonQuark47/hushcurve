@@ -44,6 +44,10 @@ export default function FloorPage() {
               Read the method
             </Link>
           </div>
+          <p className="ready-note rise d3">
+            Private orders run through <b>Ready</b> on Starknet Sepolia.{" "}
+            <Link href="/vault">Five steps to set it up</Link>
+          </p>
         </div>
         <Exhibit trade={feed?.trades[0] ?? null} />
       </section>

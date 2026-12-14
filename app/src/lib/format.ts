@@ -37,12 +37,17 @@ export function strk(value: bigint, digits = 2): string {
   return n.toLocaleString("en-US", { maximumFractionDigits: digits });
 }
 
-/** Prices are tiny on a fresh curve; keep three significant figures. */
+const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";
+
+/** Prices are tiny on a fresh curve: 0.0000000732 reads as 0.0₇732. */
 export function price(value: number): string {
   if (value === 0) return "0";
   if (value >= 1) return value.toFixed(4);
   const zeros = Math.max(0, -Math.floor(Math.log10(value)) - 1);
-  if (zeros >= 4) return `0.0{${zeros}}${Math.round(value * 10 ** (zeros + 3))}`;
+  if (zeros >= 4) {
+    const count = [...String(zeros)].map((d) => SUBSCRIPT[Number(d)]).join("");
+    return `0.0${count}${Math.round(value * 10 ** (zeros + 3))}`;
+  }
   return value.toPrecision(3);
 }
 

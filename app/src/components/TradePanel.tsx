@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
 import { BPS, STRK } from "@/lib/config";
@@ -15,7 +16,7 @@ const BUY_CHIPS = ["1", "5", "10", "25"];
 const SELL_CHIPS = [25n, 50n, 100n];
 
 export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: () => void }) {
-  const { account, address, strk20, openPicker } = useWallet();
+  const { account, address, strk20, registered, openPicker } = useWallet();
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [route, setRoute] = useState<"private" | "public">("private");
   const [amount, setAmount] = useState("");
@@ -190,6 +191,14 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
           <span>Ordinary transaction. Your address is on it.</span>
         </label>
       </div>
+      {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(STRK) === 0n)) && (
+        <p className="disclosure">
+          Private orders pay from STRK you have shielded with Ready.{" "}
+          <Link className="link" href="/vault">
+            Set it up in the vault
+          </Link>
+        </p>
+      )}
 
       <dl className="receipt">
         <div>
@@ -216,6 +225,12 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
           <div>
             <dt>Change back</dt>
             <dd>{strk(preview.refund, 4)} STRK</dd>
+          </div>
+        )}
+        {route === "private" && (
+          <div title="Charged by the wallet's relayer from your shielded STRK, not by Hushcurve.">
+            <dt>Wallet relay fee</dt>
+            <dd>≈ 2 STRK, from the pool</dd>
           </div>
         )}
       </dl>

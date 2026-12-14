@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useFeedContext } from "@/components/FeedProvider";
 import { Sigil } from "@/components/Sigil";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
+import { READY_STORE_URL, Setup } from "@/components/Setup";
 import { shield, unshield } from "@/lib/actions";
 import { STRK } from "@/lib/config";
 import { compact, fromUnits, strk, toUnits } from "@/lib/format";
@@ -11,7 +12,7 @@ import { submit } from "@/state/jobs";
 import { useWallet } from "@/state/wallet";
 
 export default function VaultPage() {
-  const { address, strk20, strk20Note, openPicker } = useWallet();
+  const { address, strk20, registered, strk20Note } = useWallet();
   const { feed } = useFeedContext();
   const tokens = feed?.tokens ?? [];
   const shielded = usePrivateBalances([STRK, ...tokens.map((t) => t.address)]);
@@ -44,14 +45,38 @@ export default function VaultPage() {
     }
   }
 
+  const intro = (
+    <>
+      <span className="kicker">Your shielded balances</span>
+      <h1>The vault</h1>
+      <p className="intro muted" style={{ maxWidth: "34em" }}>
+        What you hold inside the STRK20 pool. Nobody else can read these numbers; they are encrypted notes that only your
+        wallet can open.
+      </p>
+    </>
+  );
+  const setup = (
+    <Setup
+      walletStrk={walletStrk.balance}
+      shieldedStrk={shielded.get(STRK)}
+      onRegistered={() => void shielded.refresh()}
+    />
+  );
+
   if (!address) {
     return (
-      <div className="empty">
-        <h3>The vault opens with a wallet.</h3>
-        <p>Shielded balances are read through your wallet. This page never sees your viewing key.</p>
-        <button className="btn" onClick={openPicker}>
-          Connect a wallet
-        </button>
+      <div className="vault">
+        <div>
+          {intro}
+          {setup}
+        </div>
+        <aside className="preview-card">
+          <span className="kicker">Why a wallet holds the keys</span>
+          <p style={{ fontSize: 14, color: "var(--ink-2)" }}>
+            Your private balance is a set of encrypted notes. Ready keeps the key that opens them and builds the proof for
+            each order on your machine. Hushcurve only ever asks the wallet for totals.
+          </p>
+        </aside>
       </div>
     );
   }
@@ -60,10 +85,15 @@ export default function VaultPage() {
     return (
       <div className="empty">
         <h3>This wallet cannot reach the pool.</h3>
-        <p>It connects fine, but it does not implement STRK20 yet. Ready on Sepolia does.</p>
-        <Link href="/" className="link">
-          Trade in the open instead
-        </Link>
+        <p>It connects fine, but it does not implement STRK20 yet. Ready does.</p>
+        <a className="btn" href={READY_STORE_URL} target="_blank" rel="noreferrer">
+          Get Ready X
+        </a>
+        <p style={{ marginTop: 18 }}>
+          <Link href="/" className="link">
+            Or trade in the open
+          </Link>
+        </p>
       </div>
     );
   }
@@ -71,13 +101,9 @@ export default function VaultPage() {
   return (
     <div className="vault">
       <div>
-        <span className="kicker">Your shielded balances</span>
-        <h1>The vault</h1>
-        <p className="intro muted" style={{ maxWidth: "34em" }}>
-          What you hold inside the STRK20 pool. Nobody else can read these numbers; they are encrypted notes that only your
-          wallet can open.
-        </p>
-        {strk20Note && <p className="warn">{strk20Note}</p>}
+        {intro}
+        {strk20Note && registered !== false && <p className="warn">{strk20Note}</p>}
+        {setup}
 
         <table className="ledger">
           <thead>
@@ -160,10 +186,6 @@ export default function VaultPage() {
           </button>
         </section>
 
-        <p className="muted" style={{ fontSize: 12.5 }}>
-          First time using the pool? Your wallet registers a viewing key with it on your first shield, so notes can be
-          sent to you.
-        </p>
       </div>
     </div>
   );

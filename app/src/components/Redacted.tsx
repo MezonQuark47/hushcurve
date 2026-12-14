@@ -14,8 +14,9 @@ export function Redacted({ chars = 9, thin = false, label = "withheld" }: { char
 }
 
 /** A trader or creator: an address when public, a bar when it came through the pool. */
-export function Party({ address, chars = 11 }: { address: string | null; chars?: number }) {
+export function Party({ address, chars = 11, plain = false }: { address: string | null; chars?: number; plain?: boolean }) {
   if (!address) return <Redacted chars={chars} thin />;
+  if (plain) return <span className="mono">{shortAddress(address)}</span>;
   return (
     <a className="mono" href={`${EXPLORER}/contract/${address}`} target="_blank" rel="noreferrer">
       {shortAddress(address)}

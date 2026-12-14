@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { createStore } from "@starknet-io/get-starknet-discovery";
 import type { WalletWithStarknetFeatures } from "@starknet-io/get-starknet-wallet-standard/features";
+import { isReady, READY_STORE_URL } from "@/components/Setup";
+import { discovery, rescanWallets } from "@/state/discovery";
 import { useWallet, type StarknetWallet } from "@/state/wallet";
 
 // MetaMask's Starknet snap pops an unlock prompt on every probe, so it stays out.
@@ -12,49 +13,48 @@ export function WalletPicker() {
   const [wallets, setWallets] = useState<WalletWithStarknetFeatures[]>([]);
 
   useEffect(() => {
-    const store = createStore({ eip1193Adapters: [] });
+    const store = discovery();
     setWallets(store.getWallets().slice());
     return store.subscribe((next) => setWallets(next.slice()));
   }, []);
 
   useEffect(() => {
     if (!pickerOpen) return;
+    rescanWallets();
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && closePicker();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [pickerOpen, closePicker]);
 
   if (!pickerOpen) return null;
-  const list = wallets.filter((w) => !hidden(w.name));
+  const list = wallets
+    .filter((w) => !hidden(w.name))
+    .sort((a, b) => Number(isReady(b.name)) - Number(isReady(a.name)));
 
   return (
     <div className="overlay" onClick={() => !connecting && closePicker()}>
       <div className="picker" role="dialog" aria-modal="true" aria-label="Connect a wallet" onClick={(e) => e.stopPropagation()}>
         <h3>Connect a wallet</h3>
         <p>
-          Private orders need a wallet that speaks STRK20. Ready does today. Any Starknet wallet can still trade in the
-          open.
+          Private orders run through Ready, which has the STRK20 pool built in. Any other Starknet wallet can still trade
+          in the open.
         </p>
-        {list.length ? (
-          <div className="picker-list">
-            {list.map((w) => (
-              <button key={w.name} onClick={() => connect(w as unknown as StarknetWallet)} disabled={connecting}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={w.icon} alt="" />
-                {w.name}
-                <small>{/ready|argent/i.test(w.name) ? "STRK20" : "public only?"}</small>
-              </button>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">
-            No Starknet wallet found in this browser. Install{" "}
-            <a className="link" href="https://www.ready.co/" target="_blank" rel="noreferrer">
-              Ready
-            </a>{" "}
-            and switch it to Sepolia.
-          </p>
-        )}
+        <div className="picker-list">
+          {list.map((w) => (
+            <button key={w.name} onClick={() => connect(w as unknown as StarknetWallet)} disabled={connecting}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={w.icon} alt="" />
+              {w.name}
+              {isReady(w.name) && <small className="pick">Recommended</small>}
+            </button>
+          ))}
+          {!list.some((w) => isReady(w.name)) && (
+            <a className="picker-get" href={READY_STORE_URL} target="_blank" rel="noreferrer">
+              <span>Ready is not installed in this browser</span>
+              <b>Get Ready X →</b>
+            </a>
+          )}
+        </div>
         {error && <p className="warn" style={{ marginTop: 14 }}>{error}</p>}
       </div>
     </div>

@@ -11,5 +11,9 @@ next-env.d.ts
 contracts/target/
 contracts/.snfoundry_cache/
 
+# written by `next dev` on every run
+app/AGENTS.md
+app/CLAUDE.md
+
 .DS_Store
 Thumbs.db

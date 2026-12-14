@@ -13,6 +13,24 @@ const NOTE_1 = "${openNoteIds[1]}";
 
 const ACTION = { launch: "0x0", buy: "0x1", sell: "0x2" } as const;
 
+/**
+ * Ready validates every felt against the spec pattern, which forbids leading zeros
+ * (0x05a9… is rejected with INVALID_REQUEST_PAYLOAD, 0x5a9… is fine). Addresses are
+ * stored zero-padded everywhere else, so everything is canonicalised on the way out.
+ */
+function canonical(actions: Strk20Action[]): Strk20Action[] {
+  const felt = (v: string) => (v.startsWith("0x") ? hex(BigInt(v)) : v);
+  return actions.map((a) => {
+    const out: Record<string, unknown> = { ...a };
+    for (const key of ["token", "recipient", "contract", "amount"] as const) {
+      const v = out[key];
+      if (typeof v === "string" && v !== "OPEN") out[key] = felt(v);
+    }
+    if (Array.isArray(out.calldata)) out.calldata = (out.calldata as string[]).map(felt);
+    return out as Strk20Action;
+  });
+}
+
 export function privateBuy(p: {
   token: string;
   quoteIn: bigint;
@@ -34,11 +52,11 @@ export function privateBuy(p: {
     contract: LAUNCHPAD,
     calldata: [ACTION.buy, p.token, hex(p.quoteIn), hex(p.minOut), NOTE_0, p.completesCurve ? NOTE_1 : "0x0"],
   });
-  return actions;
+  return canonical(actions);
 }
 
 export function privateSell(p: { token: string; tokensIn: bigint; minOut: bigint; recipient: string }): Strk20Action[] {
-  return [
+  return canonical([
     { type: "withdraw", token: p.token, amount: hex(p.tokensIn), recipient: LAUNCHPAD },
     { type: "transfer", token: STRK, amount: "OPEN", recipient: p.recipient },
     {
@@ -46,7 +64,7 @@ export function privateSell(p: { token: string; tokensIn: bigint; minOut: bigint
       contract: LAUNCHPAD,
       calldata: [ACTION.sell, p.token, hex(p.tokensIn), hex(p.minOut), NOTE_0],
     },
-  ];
+  ]);
 }
 
 export type LaunchInput = {
@@ -71,19 +89,22 @@ function launchArgs(l: LaunchInput): string[] {
 
 /** `predicted` is the token's address before it exists; the creator's note is opened on it. */
 export function privateLaunch(l: LaunchInput & { predicted: string; recipient: string }): Strk20Action[] {
-  return [
+  return canonical([
     { type: "withdraw", token: STRK, amount: hex(l.quoteIn), recipient: LAUNCHPAD },
     { type: "transfer", token: l.predicted, amount: "OPEN", recipient: l.recipient },
     { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.launch, ...launchArgs(l), NOTE_0] },
-  ];
+  ]);
 }
 
+/** Wallet API 0.10.5 adds `register`; starknet.js 10.8 does not type it yet. Must be sent alone. */
+export const register = [{ type: "register" }] as unknown as Strk20Action[];
+
 export function shield(token: string, amount: bigint): Strk20Action[] {
-  return [{ type: "deposit", token, amount: hex(amount) }];
+  return canonical([{ type: "deposit", token, amount: hex(amount) }]);
 }
 
 export function unshield(token: string, amount: bigint, recipient: string): Strk20Action[] {
-  return [{ type: "withdraw", token, amount: hex(amount), recipient }];
+  return canonical([{ type: "withdraw", token, amount: hex(amount), recipient }]);
 }
 
 function approve(token: string, amount: bigint): Call {

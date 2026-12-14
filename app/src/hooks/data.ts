@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Feed, TokenDetail } from "@/lib/types";
-import { useWallet } from "@/state/wallet";
+import { isNotRegistered, useWallet } from "@/state/wallet";
 import { balanceOf } from "@/lib/rpc";
 
 function usePoll<T>(load: () => Promise<T>, everyMs: number, key: string) {
@@ -59,8 +59,18 @@ export function usePrivateBalances(tokens: string[]) {
   const { data, error, refresh } = usePoll(
     async () => {
       if (!account || !strk20 || tokens.length === 0) return new Map<string, bigint>();
-      const entries = await account.strk20Balances(tokens);
-      return new Map(entries.map((e) => [BigInt(e.token).toString(16), BigInt(e.balance)]));
+      try {
+        const entries = await account.strk20Balances(tokens);
+        if (useWallet.getState().registered !== true) useWallet.setState({ registered: true });
+        return new Map(entries.map((e) => [BigInt(e.token).toString(16), BigInt(e.balance)]));
+      } catch (err) {
+        // An account without a viewing key simply has nothing in the pool yet.
+        if (isNotRegistered(err instanceof Error ? err.message : String(err))) {
+          useWallet.setState({ registered: false });
+          return new Map<string, bigint>();
+        }
+        throw err;
+      }
     },
     15000,
     `${key}|${account?.address ?? ""}|${strk20}`,

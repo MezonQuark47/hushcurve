@@ -30,9 +30,16 @@ chains, launch activity is the most surveilled moment in a token's life: wallets
 devs get dumped on the moment they move. Starknet is the only place where this can be done with real funds today,
 because STRK20 lets an ordinary contract act on private balances.
 
-**Current phase:** MVP/Development
+**Current phase:** MVP/Development (live on Starknet Sepolia)
 
 **Raise details:** N/A, no external funding, no revenue yet.
+
+**Proof it works (Sepolia, through the live STRK20 pool, from Ready):**
+- Launchpad: 0x01d10f9ec82f7ca4349d08877ff43628c2ae2355a98368c85ed5546667df59d5
+- Private launch, creator withheld: 0x075930769d0ac3cc39cea742e64a1e07993b31a9f0f1416ab5a461f360d21826
+- Private buy: 0x4d1e9c7f6beb0dd7c5cf65786ade99eb41ac57fd4126761bb8024454f294024
+- Private sell: 0x04af2b47a693421439600ba2181cebcaa1dded11d50fd795e80a5833ee2eeab1
+- In each, the sender is a pool relayer and the trader's address appears nowhere in the transaction.
 
 ## Technical
 
