@@ -1,0 +1,85 @@
+// Mirrors contracts/src/curve.cairo exactly, so previews match what the chain charges.
+import { BPS, CURVE_SUPPLY, TOTAL_SUPPLY } from "./config";
+
+export type CurveState = {
+  virtualQuote: bigint;
+  virtualTokens: bigint;
+  realQuote: bigint;
+  tokensLeft: bigint;
+};
+
+export type BuyFill = { tokensOut: bigint; quoteNet: bigint; fee: bigint; refund: bigint; completes: boolean };
+export type SellFill = { quoteOut: bigint; quoteGross: bigint; fee: bigint };
+
+const mulDiv = (a: bigint, b: bigint, c: bigint) => (a * b) / c;
+const mulDivUp = (a: bigint, b: bigint, c: bigint) => (a * b + c - 1n) / c;
+
+export function quoteBuy(c: CurveState, quoteIn: bigint, feeBps: bigint): BuyFill | null {
+  if (quoteIn <= 0n) return null;
+  const fee = mulDiv(quoteIn, feeBps, BPS);
+  const net = quoteIn - fee;
+  const out = mulDiv(c.virtualTokens, net, c.virtualQuote + net);
+  if (out < c.tokensLeft) {
+    if (out === 0n) return null;
+    return { tokensOut: out, quoteNet: net, fee, refund: 0n, completes: false };
+  }
+  const last = c.tokensLeft;
+  const needed = mulDivUp(c.virtualQuote, last, c.virtualTokens - last);
+  let gross = mulDivUp(needed, BPS, BPS - feeBps);
+  if (gross > quoteIn) gross = quoteIn;
+  return { tokensOut: last, quoteNet: needed, fee: gross - needed, refund: quoteIn - gross, completes: true };
+}
+
+export function quoteSell(c: CurveState, tokensIn: bigint, feeBps: bigint): SellFill | null {
+  if (tokensIn <= 0n || c.tokensLeft + tokensIn > CURVE_SUPPLY) return null;
+  let gross = mulDiv(c.virtualQuote, tokensIn, c.virtualTokens + tokensIn);
+  if (gross > c.realQuote) gross = c.realQuote;
+  const fee = mulDiv(gross, feeBps, BPS);
+  const out = gross - fee;
+  if (out <= 0n) return null;
+  return { quoteOut: out, quoteGross: gross, fee };
+}
+
+/** Quote needed to buy every token still on the curve, fee included. */
+export function quoteToComplete(c: CurveState, feeBps: bigint): bigint {
+  if (c.tokensLeft === 0n) return 0n;
+  const needed = mulDivUp(c.virtualQuote, c.tokensLeft, c.virtualTokens - c.tokensLeft);
+  return mulDivUp(needed, BPS, BPS - feeBps);
+}
+
+/** Spot price in quote per whole token, as a float for display. */
+export function spotPrice(c: Pick<CurveState, "virtualQuote" | "virtualTokens">): number {
+  if (c.virtualTokens === 0n) return 0;
+  return Number((c.virtualQuote * 10n ** 18n) / c.virtualTokens) / 1e18;
+}
+
+export function marketCap(c: Pick<CurveState, "virtualQuote" | "virtualTokens">): number {
+  return spotPrice(c) * Number(TOTAL_SUPPLY / 10n ** 18n);
+}
+
+export function progress(tokensLeft: bigint): number {
+  return Number(((CURVE_SUPPLY - tokensLeft) * 10_000n) / CURVE_SUPPLY) / 10_000;
+}
+
+export function afterBuy(c: CurveState, fill: BuyFill): CurveState {
+  return {
+    virtualQuote: c.virtualQuote + fill.quoteNet,
+    virtualTokens: c.virtualTokens - fill.tokensOut,
+    realQuote: c.realQuote + fill.quoteNet,
+    tokensLeft: c.tokensLeft - fill.tokensOut,
+  };
+}
+
+export function afterSell(c: CurveState, tokensIn: bigint, fill: SellFill): CurveState {
+  return {
+    virtualQuote: c.virtualQuote - fill.quoteGross,
+    virtualTokens: c.virtualTokens + tokensIn,
+    realQuote: c.realQuote - fill.quoteGross,
+    tokensLeft: c.tokensLeft + tokensIn,
+  };
+}
+
+export function priceMove(before: CurveState, after: CurveState): number {
+  const p0 = spotPrice(before);
+  return p0 === 0 ? 0 : spotPrice(after) / p0 - 1;
+}

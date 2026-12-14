@@ -1,0 +1,32 @@
+{
+  "name": "hushcurve-app",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --port 3200",
+    "build": "next build",
+    "start": "next start --port 3200",
+    "typecheck": "tsc --noEmit",
+    "sync-deployment": "node scripts/sync-deployment.mjs"
+  },
+  "dependencies": {
+    "@starknet-io/get-starknet-discovery": "6.0.6",
+    "@starknet-io/get-starknet-wallet-standard": "6.0.6",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "starknet": "10.8.0",
+    "zustand": "5.1.0"
+  },
+  "devDependencies": {
+    "@starknet-io/types-js": "0.10.4",
+    "@types/node": "24.10.2",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.2.3",
+    "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "@starknet-io/get-starknet-wallet-standard": "6.0.6",
+    "@starknet-io/types-js": "0.10.4"
+  }
+}

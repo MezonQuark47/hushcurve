@@ -1,0 +1,24 @@
+import { EXPLORER } from "@/lib/config";
+import { shortAddress } from "@/lib/format";
+
+export function Redacted({ chars = 9, thin = false, label = "withheld" }: { chars?: number; thin?: boolean; label?: string }) {
+  return (
+    <span
+      className={thin ? "redact thin" : "redact"}
+      style={{ width: `${chars}ch` }}
+      role="img"
+      aria-label={label}
+      title="Withheld. This came through the STRK20 pool, so no wallet is attached to it."
+    />
+  );
+}
+
+/** A trader or creator: an address when public, a bar when it came through the pool. */
+export function Party({ address, chars = 11 }: { address: string | null; chars?: number }) {
+  if (!address) return <Redacted chars={chars} thin />;
+  return (
+    <a className="mono" href={`${EXPLORER}/contract/${address}`} target="_blank" rel="noreferrer">
+      {shortAddress(address)}
+    </a>
+  );
+}

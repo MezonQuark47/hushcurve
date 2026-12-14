@@ -1,0 +1,110 @@
+// Two ways to reach the launchpad. Public: an ordinary multicall from the user's
+// account. Private: STRK20 actions the wallet proves and a relayer submits, so the
+// user's address never touches the transaction.
+import type { Call, STRK20_ACTION } from "starknet";
+import { LAUNCHPAD, STRK } from "./config";
+import { encodeByteArray, hex, u256 } from "./felt";
+
+export type Strk20Action = STRK20_ACTION;
+
+// The wallet swaps these literals for real values while assembling the transaction.
+const NOTE_0 = "${openNoteIds[0]}";
+const NOTE_1 = "${openNoteIds[1]}";
+
+const ACTION = { launch: "0x0", buy: "0x1", sell: "0x2" } as const;
+
+export function privateBuy(p: {
+  token: string;
+  quoteIn: bigint;
+  minOut: bigint;
+  recipient: string;
+  completesCurve: boolean;
+}): Strk20Action[] {
+  const actions: Strk20Action[] = [
+    { type: "withdraw", token: STRK, amount: hex(p.quoteIn), recipient: LAUNCHPAD },
+    { type: "transfer", token: p.token, amount: "OPEN", recipient: p.recipient },
+  ];
+  // The pool insists that every open note gets filled, so the change note only
+  // exists when this buy really does finish the curve.
+  if (p.completesCurve) {
+    actions.push({ type: "transfer", token: STRK, amount: "OPEN", recipient: p.recipient });
+  }
+  actions.push({
+    type: "invoke",
+    contract: LAUNCHPAD,
+    calldata: [ACTION.buy, p.token, hex(p.quoteIn), hex(p.minOut), NOTE_0, p.completesCurve ? NOTE_1 : "0x0"],
+  });
+  return actions;
+}
+
+export function privateSell(p: { token: string; tokensIn: bigint; minOut: bigint; recipient: string }): Strk20Action[] {
+  return [
+    { type: "withdraw", token: p.token, amount: hex(p.tokensIn), recipient: LAUNCHPAD },
+    { type: "transfer", token: STRK, amount: "OPEN", recipient: p.recipient },
+    {
+      type: "invoke",
+      contract: LAUNCHPAD,
+      calldata: [ACTION.sell, p.token, hex(p.tokensIn), hex(p.minOut), NOTE_0],
+    },
+  ];
+}
+
+export type LaunchInput = {
+  name: string;
+  symbol: string;
+  image: string;
+  salt: string;
+  quoteIn: bigint;
+  minOut: bigint;
+};
+
+function launchArgs(l: LaunchInput): string[] {
+  return [
+    ...encodeByteArray(l.name),
+    ...encodeByteArray(l.symbol),
+    ...encodeByteArray(l.image),
+    l.salt,
+    hex(l.quoteIn),
+    hex(l.minOut),
+  ];
+}
+
+/** `predicted` is the token's address before it exists; the creator's note is opened on it. */
+export function privateLaunch(l: LaunchInput & { predicted: string; recipient: string }): Strk20Action[] {
+  return [
+    { type: "withdraw", token: STRK, amount: hex(l.quoteIn), recipient: LAUNCHPAD },
+    { type: "transfer", token: l.predicted, amount: "OPEN", recipient: l.recipient },
+    { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.launch, ...launchArgs(l), NOTE_0] },
+  ];
+}
+
+export function shield(token: string, amount: bigint): Strk20Action[] {
+  return [{ type: "deposit", token, amount: hex(amount) }];
+}
+
+export function unshield(token: string, amount: bigint, recipient: string): Strk20Action[] {
+  return [{ type: "withdraw", token, amount: hex(amount), recipient }];
+}
+
+function approve(token: string, amount: bigint): Call {
+  return { contractAddress: token, entrypoint: "approve", calldata: [LAUNCHPAD, ...u256(amount)] };
+}
+
+export function publicBuy(token: string, quoteIn: bigint, minOut: bigint): Call[] {
+  return [
+    approve(STRK, quoteIn),
+    { contractAddress: LAUNCHPAD, entrypoint: "buy", calldata: [token, hex(quoteIn), hex(minOut)] },
+  ];
+}
+
+export function publicSell(token: string, tokensIn: bigint, minOut: bigint): Call[] {
+  return [
+    approve(token, tokensIn),
+    { contractAddress: LAUNCHPAD, entrypoint: "sell", calldata: [token, hex(tokensIn), hex(minOut)] },
+  ];
+}
+
+export function publicLaunch(l: LaunchInput): Call[] {
+  const launch: Call = { contractAddress: LAUNCHPAD, entrypoint: "launch", calldata: launchArgs(l) };
+  return l.quoteIn > 0n ? [approve(STRK, l.quoteIn), launch] : [launch];
+}
