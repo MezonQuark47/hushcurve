@@ -3,10 +3,10 @@ import { EXPLORER } from "@/lib/config";
 import { useJobs, type JobStatus } from "@/state/jobs";
 
 const STATE: Record<JobStatus, string> = {
-  signing: "Waiting on your wallet",
-  pending: "On its way",
-  done: "Settled",
-  failed: "Did not go through",
+  signing: "Confirm in your wallet",
+  pending: "Pending",
+  done: "Confirmed",
+  failed: "Failed",
 };
 
 export function Jobs() {
@@ -25,10 +25,10 @@ export function Jobs() {
           </header>
           <div className={`state ${job.status}`}>
             {STATE[job.status]}
-            {job.private && job.status !== "failed" ? " · through the pool" : ""}
+            {job.private && job.status !== "failed" ? " · private" : ""}
           </div>
           {job.status === "signing" && job.private && (
-            <p>Your wallet builds a proof for this one. It can take half a minute.</p>
+            <p>Your wallet is generating a proof. This can take about 30 seconds.</p>
           )}
           {job.error && <p>{job.error}</p>}
           {job.hash && (

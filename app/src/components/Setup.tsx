@@ -34,7 +34,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
   const steps: Step[] = [
     {
       title: "Install Ready",
-      body: "Ready (formerly Argent X) carries the STRK20 pool inside the wallet: it holds your notes, builds the proofs and never shows this page a viewing key.",
+      body: "Ready (formerly Argent X) has the STRK20 privacy pool built in: it holds your shielded notes, generates the proofs and never shares your viewing key with this site.",
       done: installed || !!address,
       action: (
         <a className="btn small" href={READY_STORE_URL} target="_blank" rel="noreferrer">
@@ -43,7 +43,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
       ),
     },
     {
-      title: "Connect it",
+      title: "Connect your wallet",
       body: "Pick Ready from the list. Nothing is signed at this step.",
       done: !!address,
       action: (
@@ -56,7 +56,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
       title: `Switch to ${NETWORK_LABEL}`,
       body: xverse
         ? "Xverse cannot be switched from a page. In the wallet: Settings → Network → Testnet, then reload."
-        : "Hushcurve runs on Starknet's test network. Ready asks before it switches.",
+        : "Hushcurve runs on Starknet Sepolia testnet. Ready asks before switching.",
       done: onSepolia,
       action: xverse ? undefined : (
         <button className="btn small" onClick={switchToSepolia} disabled={!address || switching}>
@@ -66,7 +66,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
     },
     {
       title: "Get test STRK",
-      body: "The Starknet faucet hands out Sepolia STRK once a day. It has no value; it pays for gas and for your first buys.",
+      body: "Claim free Sepolia STRK from the Starknet faucet once a day. It has no value and covers gas and your first trades.",
       done: walletStrk > 0n || shieldedStrk > 0n,
       action: (
         <a className="btn small ghost" href={FAUCET_URL} target="_blank" rel="noreferrer">
@@ -76,7 +76,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
     },
     {
       title: "Register and shield",
-      body: "One public transaction publishes your viewing key, then shielding moves STRK into the pool. From there, orders carry no wallet.",
+      body: "Register your viewing key (one public transaction), then shield STRK into the privacy pool. After that, your trades don't reveal your wallet.",
       done: registered === true && shieldedStrk > 0n,
       action:
         registered === false ? (
@@ -84,7 +84,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
             className="btn small"
             disabled={!onSepolia}
             onClick={async () => {
-              if (await submit("Register with the pool", { kind: "private", actions: register })) onRegistered();
+              if (await submit("Register with STRK20", { kind: "private", actions: register })) onRegistered();
             }}
           >
             Register
@@ -101,9 +101,9 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
   if (current === -1) return null;
 
   return (
-    <section className="procedure" aria-label="Getting set up for private orders">
+    <section className="procedure" aria-label="Set up private trading">
       <header>
-        <span className="kicker">Before your first private order</span>
+        <span className="kicker">Set up private trading</span>
         <span className="kicker">
           {steps.filter((s) => s.done).length} of {steps.length} done
         </span>

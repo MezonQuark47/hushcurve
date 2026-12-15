@@ -96,12 +96,12 @@ const REASONS: Record<string, string> = {
   NOT_TRADING: "This curve is no longer trading.",
   REFUND_NOTE_REQUIRED: "Someone bought first and this order now finishes the curve. Try again.",
   POOL_FUNDS_MISSING: "The pool did not release the funds for this order.",
-  DEV_BUY_TOO_LARGE: "The opening buy is larger than the whole curve.",
-  BAD_NAME: "Names run from 1 to 32 characters.",
-  BAD_SYMBOL: "Tickers run from 1 to 12 characters.",
+  DEV_BUY_TOO_LARGE: "The dev buy is larger than the whole curve.",
+  BAD_NAME: "Names can be 1 to 32 bytes long.",
+  BAD_SYMBOL: "Tickers can be 1 to 12 bytes long.",
   BAD_IMAGE: "The image link is too long.",
   EXCEEDS_SOLD: "You cannot sell more than has been sold.",
-  NOT_REGISTERED: "This account is not registered with the pool yet. See the Vault for how to register.",
+  NOT_REGISTERED: "This account is not registered with STRK20 yet. Register on the Private balance page.",
   INVALID_REQUEST_PAYLOAD: "The wallet refused this request. If it was a registration, register from the wallet itself.",
 };
 

@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: { siteName: "Hushcurve", type: "website" },
   twitter: { card: "summary_large_image" },
   description:
-    "Bonding-curve token launches on Starknet. Prices, sizes and volume stay on the public tape; the traders behind them do not.",
+    "Private bonding-curve token launches on Starknet. Charts, volume and market cap are public; the wallets behind the trades are not.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -34,9 +34,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <Wire />
           <main className="page">{children}</main>
           <footer className="page colophon">
-            <span>Hushcurve runs on Starknet Sepolia. Test tokens, test money.</span>
+            <span>Hushcurve runs on Starknet Sepolia testnet. Tokens and STRK here have no real value.</span>
             <span>
-              Settled through the <a href="https://strk20.starknet.io" target="_blank" rel="noreferrer">STRK20</a>{" "}
+              Private trades settle through the <a href="https://strk20.starknet.io" target="_blank" rel="noreferrer">STRK20</a>{" "}
               privacy pool.
             </span>
           </footer>

@@ -33,11 +33,11 @@ export function WalletPicker() {
 
   return (
     <div className="overlay" onClick={closePicker}>
-      <div className="picker" role="dialog" aria-modal="true" aria-label="Connect a wallet" onClick={(e) => e.stopPropagation()}>
-        <h3>Connect a wallet</h3>
+      <div className="picker" role="dialog" aria-modal="true" aria-label="Connect wallet" onClick={(e) => e.stopPropagation()}>
+        <h3>Connect wallet</h3>
         <p>
-          Private orders run through Ready, which has the STRK20 pool built in. Any other Starknet wallet can still trade
-          in the open.
+          Private trading needs Ready, which has the STRK20 privacy pool built in. Any other Starknet wallet can still
+          trade publicly.
         </p>
         <div className="picker-list">
           {list.map((w) => (

@@ -24,10 +24,10 @@ export function Graduation({ token, onSettled }: { token: TokenRow; onSettled: (
   if (token.phase === "complete") {
     return (
       <div className="graduation">
-        <span className="stamp done small">Sold out</span>
+        <span className="stamp done small">Curve complete</span>
         <p>
-          Every curve token is gone. {strk(BigInt(token.realQuote))} STRK and 200M tokens are waiting to seed an Ekubo pool.
-          Anyone can send them there; the liquidity is locked for good once it lands.
+          The bonding curve is complete. {strk(BigInt(token.realQuote))} STRK and 200M tokens are ready to seed an Ekubo pool.
+          Anyone can trigger graduation; the liquidity is locked for good once it lands.
         </p>
         <button
           className="btn wide"
@@ -53,7 +53,7 @@ export function Graduation({ token, onSettled }: { token: TokenRow; onSettled: (
     <div className="graduation">
       <span className="stamp done small">Graduated</span>
       <p>
-        This curve sold out and its liquidity now sits in an Ekubo pool, in a full-range position the migrator holds and
+        This token graduated. Its liquidity sits in a full-range Ekubo position that the migrator holds and
         can never withdraw. Trade ${token.symbol} on Ekubo from here on.
       </p>
       <dl className="receipt">

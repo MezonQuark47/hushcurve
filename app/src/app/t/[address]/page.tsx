@@ -26,10 +26,10 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
   if (!data) {
     return (
       <div className="empty">
-        <h3>{error ? "Nothing on file." : "Pulling the file…"}</h3>
+        <h3>{error ? "Token not found." : "Loading…"}</h3>
         {error && <p>{error}</p>}
         <Link className="link" href="/">
-          Back to the floor
+          Back to tokens
         </Link>
       </div>
     );
@@ -52,7 +52,7 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
   return (
     <>
       <div className="crumbs kicker">
-        <Link href="/">The floor</Link> / ${token.symbol}
+        <Link href="/">Tokens</Link> / ${token.symbol}
       </div>
 
       <header className="file-head">
@@ -64,14 +64,14 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
             <a href={`${EXPLORER}/contract/${token.address}`} target="_blank" rel="noreferrer">
               {shortAddress(token.address)}
             </a>
-            <span>Filed {date(token.launchedAt)}</span>
+            <span>Launched {date(token.launchedAt)}</span>
             <span>
               Creator <Party address={token.creator} chars={10} />
             </span>
           </div>
         </div>
         <div className="stamps">
-          {token.privateLaunch && <span className="stamp">Creator withheld</span>}
+          {token.privateLaunch && <span className="stamp">Private launch</span>}
           {token.phase !== "trading" && <span className="stamp done">{token.phase}</span>}
         </div>
       </header>
@@ -88,19 +88,19 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
           <span className="sub">STRK</span>
         </div>
         <div>
-          <span className="kicker">Curve</span>
+          <span className="kicker">Bonding curve</span>
           <strong>{percent(p)}</strong>
-          <span className="sub">{token.phase === "trading" ? `${strk(toGo)} STRK to graduate` : "sold out"}</span>
+          <span className="sub">{token.phase === "trading" ? `${strk(toGo)} STRK to graduate` : "complete"}</span>
         </div>
         <div>
-          <span className="kicker">Held unseen</span>
+          <span className="kicker">Held privately</span>
           <strong>{share === null ? "—" : percent(share)}</strong>
-          <span className="sub">of circulating, in the pool</span>
+          <span className="sub">of circulating supply, shielded</span>
         </div>
         <div>
           <span className="kicker">Trades</span>
           <strong>{token.trades}</strong>
-          <span className="sub">{token.trades ? `${percent(token.privateTrades / token.trades, 0)} via pool` : "none yet"}</span>
+          <span className="sub">{token.trades ? `${percent(token.privateTrades / token.trades, 0)} private` : "none yet"}</span>
         </div>
       </section>
 
@@ -112,7 +112,7 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
           </div>
           <PriceChart token={token} trades={trades} />
           <div className="panel-title">
-            <h2>The tape</h2>
+            <h2>Trades</h2>
             <span className="kicker">{trades.length} trades</span>
           </div>
           <Tape trades={trades} now={now} />

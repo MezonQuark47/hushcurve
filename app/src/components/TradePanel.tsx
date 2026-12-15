@@ -168,8 +168,8 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
       {!trading && <Graduation token={token} onSettled={onSettled} />}
       {trading && inOpening && (
         <p className="opening">
-          <b>Opening tax {(Number(feeBps) / 100).toFixed(1)}%</b> falling to {Number(baseFee) / 100}% in{" "}
-          {Math.max(0, Math.ceil(opensAt - now))}s. Buying in the first minute costs more, which is the point.
+          <b>Anti-snipe fee {(Number(feeBps) / 100).toFixed(1)}%</b> falling to {Number(baseFee) / 100}% in{" "}
+          {Math.max(0, Math.ceil(opensAt - now))}s. Trades in the first minute after launch pay extra.
         </p>
       )}
 
@@ -212,20 +212,20 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
               disabled={strk20 === false}
               onChange={() => setRoute("private")}
             />
-            <b>Through the pool</b>
-            <span>Pays from your shielded balance. No wallet on the tape.</span>
+            <b>Private</b>
+            <span>Paid from your shielded balance. Your wallet stays hidden.</span>
           </label>
           <label>
             <input type="radio" name="route" checked={route === "public"} onChange={() => setRoute("public")} />
-            <b>From my wallet</b>
-            <span>Ordinary transaction. Your address is on it.</span>
+            <b>Public</b>
+            <span>A normal transaction from your wallet. Your address is visible.</span>
           </label>
         </div>
         {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(STRK) === 0n)) && (
           <p className="disclosure">
-            Private orders pay from STRK you have shielded with Ready.{" "}
+            Private trades use STRK shielded in Ready.{" "}
             <Link className="link" href="/vault">
-              Set it up in the vault
+              Set up private trading
             </Link>
           </p>
         )}
@@ -240,11 +240,11 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
             <dd>{preview ? `${strk(preview.fee, 4)} STRK (${(Number(feeBps) / 100).toFixed(feeBps % 100n ? 1 : 0)}%)` : `${Number(feeBps) / 100}%`}</dd>
           </div>
           <div>
-            <dt>Moves the price</dt>
+            <dt>Price impact</dt>
             <dd>{preview ? `${preview.move > 0 ? "+" : ""}${percent(preview.move)}` : "—"}</dd>
           </div>
           <div>
-            <dt>Worst case</dt>
+            <dt>Min. received</dt>
             <dd>
               {preview
                 ? `${side === "buy" ? compact((preview.out * (BPS - slippage)) / BPS) : strk((preview.out * (BPS - slippage)) / BPS, 4)} ${outUnit}`
@@ -253,35 +253,35 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
           </div>
           {preview && preview.refund > 0n && (
             <div>
-              <dt>Change back</dt>
+              <dt>Refund</dt>
               <dd>{strk(preview.refund, 4)} STRK</dd>
             </div>
           )}
           {route === "private" && (
             <div title="Charged by the wallet's relayer from your shielded STRK, not by Hushcurve.">
-              <dt>Wallet relay fee</dt>
-              <dd>≈ 2 STRK, from the pool</dd>
+              <dt>Relayer fee</dt>
+              <dd>≈ 2 STRK, from shielded balance</dd>
             </div>
           )}
         </dl>
 
         <p className="disclosure">
           {route === "private"
-            ? `On the tape: ${preview ? (side === "buy" ? `${strk(units ?? 0n)} STRK → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${strk(preview.out)} STRK`) : "the size and the time"}. Not on the tape: who.`
-            : "On the tape: the size, the time and your address."}
+            ? `Public: ${preview ? (side === "buy" ? `${strk(units ?? 0n)} STRK → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${strk(preview.out)} STRK`) : "amount and time"}. Hidden: your wallet.`
+            : "Public: amount, time and your wallet address."}
         </p>
 
         {overBalance && (
           <p className="warn">
-            More than you hold {route === "private" ? "in the pool" : "in your wallet"}.
-            {route === "private" && side === "buy" ? " Shield some STRK in the Vault first." : ""}
+            Not enough {route === "private" ? "shielded balance" : "balance in your wallet"}.
+            {route === "private" && side === "buy" ? " Shield some STRK first." : ""}
           </p>
         )}
 
         {notice && <p className="warn">{notice}</p>}
 
         <button className="btn wide" onClick={send} disabled={address ? !canSubmit : false}>
-          {!address ? "Connect a wallet" : busy ? "Working…" : side === "buy" ? `Buy $${token.symbol}` : `Sell $${token.symbol}`}
+          {!address ? "Connect wallet" : busy ? "Submitting…" : side === "buy" ? `Buy $${token.symbol}` : `Sell $${token.symbol}`}
         </button>
 
         </>
@@ -290,12 +290,12 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
       {address && (
         <div className="holdings">
           <div>
-            <span className="kicker">In the pool</span>
+            <span className="kicker">Shielded</span>
             <strong>{strk(shielded.get(STRK))} STRK</strong>
             <strong>{compact(shielded.get(token.address))} ${token.symbol}</strong>
           </div>
           <div>
-            <span className="kicker">In your wallet</span>
+            <span className="kicker">Wallet</span>
             <strong>{strk(walletStrk.balance)} STRK</strong>
             <strong>{compact(walletToken.balance)} ${token.symbol}</strong>
           </div>

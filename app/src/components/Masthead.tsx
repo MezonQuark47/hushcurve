@@ -7,11 +7,11 @@ import { useFeedContext } from "./FeedProvider";
 import { WalletButton } from "./WalletButton";
 
 const LINKS = [
-  { href: "/", label: "The floor" },
-  { href: "/launch", label: "File a launch" },
-  { href: "/vault", label: "Vault" },
+  { href: "/", label: "Tokens" },
+  { href: "/launch", label: "Launch" },
+  { href: "/vault", label: "Private balance" },
   { href: "/stats", label: "Stats" },
-  { href: "/method", label: "Method" },
+  { href: "/method", label: "Docs" },
 ];
 
 export function Masthead() {
@@ -66,7 +66,7 @@ export function Masthead() {
         </div>
         <div className="dateline">
           <span>{today}</span>
-          <span>Starknet {NETWORK_LABEL} edition</span>
+          <span>Starknet {NETWORK_LABEL} testnet</span>
           <span className="live">{feed?.latestBlock ? `Block ${feed.latestBlock.toLocaleString("en-US")}` : "Connecting"}</span>
         </div>
       </div>

@@ -38,7 +38,7 @@ export default function VaultPage() {
   async function doUnshield() {
     const amount = toUnits(outAmount);
     if (!amount || !address) return;
-    if (await submit(`Withdraw ${outSymbol}`, { kind: "private", actions: unshield(outToken, amount, address) })) {
+    if (await submit(`Unshield ${outSymbol}`, { kind: "private", actions: unshield(outToken, amount, address) })) {
       setOutAmount("");
       void shielded.refresh();
       void walletStrk.refresh();
@@ -47,11 +47,11 @@ export default function VaultPage() {
 
   const intro = (
     <>
-      <span className="kicker">Your shielded balances</span>
-      <h1>The vault</h1>
+      <span className="kicker">STRK20 privacy pool</span>
+      <h1>Private balance</h1>
       <p className="intro muted" style={{ maxWidth: "34em" }}>
-        What you hold inside the STRK20 pool. Nobody else can read these numbers; they are encrypted notes that only your
-        wallet can open.
+        Your shielded balances in the STRK20 privacy pool. Only your wallet can read them; on-chain they are encrypted
+        notes.
       </p>
     </>
   );
@@ -71,10 +71,10 @@ export default function VaultPage() {
           {setup}
         </div>
         <aside className="preview-card">
-          <span className="kicker">Why a wallet holds the keys</span>
+          <span className="kicker">Why the wallet holds the keys</span>
           <p style={{ fontSize: 14, color: "var(--ink-2)" }}>
-            Your private balance is a set of encrypted notes. Ready keeps the key that opens them and builds the proof for
-            each order on your machine. Hushcurve only ever asks the wallet for totals.
+            Your private balance is a set of encrypted notes. Ready keeps the key that opens them and generates the proof for
+            each trade on your device. Hushcurve only asks the wallet for totals.
           </p>
         </aside>
       </div>
@@ -84,14 +84,14 @@ export default function VaultPage() {
   if (strk20 === false) {
     return (
       <div className="empty">
-        <h3>This wallet cannot reach the pool.</h3>
-        <p>It connects fine, but it does not implement STRK20 yet. Ready does.</p>
+        <h3>This wallet doesn&apos;t support STRK20 yet.</h3>
+        <p>It can trade publicly, but private trading needs a STRK20 wallet such as Ready.</p>
         <a className="btn" href={READY_STORE_URL} target="_blank" rel="noreferrer">
           Get Ready X
         </a>
         <p style={{ marginTop: 18 }}>
           <Link href="/" className="link">
-            Or trade in the open
+            Or trade publicly
           </Link>
         </p>
       </div>
@@ -109,7 +109,7 @@ export default function VaultPage() {
           <thead>
             <tr>
               <th>Asset</th>
-              <th className="num">In the pool</th>
+              <th className="num">Shielded</th>
             </tr>
           </thead>
           <tbody>
@@ -144,8 +144,8 @@ export default function VaultPage() {
         <section className="slip">
           <span className="kicker">Shield</span>
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 14px" }}>
-            Moves STRK from your wallet into the pool. This step is public: your address and the amount show up once. What
-            you do after that does not.
+            Moves STRK from your wallet into the privacy pool. This step is public: your address and the amount are visible once.
+            What you do after that is not.
           </p>
           <div className="amount-row">
             <input className="input big" inputMode="decimal" placeholder="0.0" value={shieldAmount} onChange={(e) => setShieldAmount(e.target.value)} />
@@ -162,9 +162,9 @@ export default function VaultPage() {
         </section>
 
         <section className="slip">
-          <span className="kicker">Withdraw</span>
+          <span className="kicker">Unshield</span>
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 14px" }}>
-            Sends from the pool back to your wallet. The amount and your address are public on the way out.
+            Moves funds from the privacy pool back to your wallet. The amount and your address are visible.
           </p>
           <select className="input" value={outToken} onChange={(e) => setOutToken(e.target.value)} style={{ marginBottom: 10 }}>
             <option value={STRK}>STRK</option>
@@ -182,7 +182,7 @@ export default function VaultPage() {
             <button onClick={() => setOutAmount(fromUnits(shielded.get(outToken), 18).replace(/,/g, ""))}>All</button>
           </div>
           <button className="btn wide ghost" onClick={doUnshield} disabled={!toUnits(outAmount)}>
-            Withdraw to my wallet
+            Unshield to wallet
           </button>
         </section>
 

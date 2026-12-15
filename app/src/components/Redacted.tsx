@@ -1,14 +1,14 @@
 import { EXPLORER } from "@/lib/config";
 import { shortAddress } from "@/lib/format";
 
-export function Redacted({ chars = 9, thin = false, label = "withheld" }: { chars?: number; thin?: boolean; label?: string }) {
+export function Redacted({ chars = 9, thin = false, label = "hidden" }: { chars?: number; thin?: boolean; label?: string }) {
   return (
     <span
       className={thin ? "redact thin" : "redact"}
       style={{ width: `${chars}ch` }}
       role="img"
       aria-label={label}
-      title="Withheld. This came through the STRK20 pool, so no wallet is attached to it."
+      title="Hidden. This went through the STRK20 privacy pool, so no wallet is attached to it."
     />
   );
 }

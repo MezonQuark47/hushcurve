@@ -178,7 +178,7 @@ async function probeStrk20(
     if (isNotRegistered(message)) return { strk20: true, registered: false, strk20Note: null };
     const unsupported = /not.?implemented|method not found|unknown method|unsupported|-32601/i.test(message);
     return unsupported
-      ? { strk20: false, registered: null, strk20Note: "This wallet does not speak STRK20 yet. Trades go out in the open." }
+      ? { strk20: false, registered: null, strk20Note: "This wallet doesn't support STRK20 yet. Your trades will be public." }
       : { strk20: true, registered: null, strk20Note: message };
   }
 }

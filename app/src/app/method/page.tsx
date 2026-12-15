@@ -1,34 +1,34 @@
 import type { Metadata } from "next";
 import { EXPLORER, IS_DEPLOYED, LAUNCHPAD, MIGRATOR, POOL, STRK } from "@/lib/config";
 
-export const metadata: Metadata = { title: "Method" };
+export const metadata: Metadata = { title: "How it works" };
 
 const ROWS = [
-  ["Who bought or sold", "Withheld", "The pool submits the order through a relayer. No wallet signs anything the chain can see."],
-  ["Who launched a token", "Withheld", "A private filing comes from the pool too. The creator field on-chain is zero."],
-  ["Where the creator's tokens are", "Withheld", "They land in an encrypted note, so there is no dev wallet to watch."],
+  ["Who bought or sold", "Hidden", "A relayer submits the trade from the pool. No wallet signs anything visible on-chain."],
+  ["Who launched a token", "Hidden", "A private launch also comes from the pool. The creator field on-chain is zero."],
+  ["Dev holdings", "Hidden", "The creator's tokens go into an encrypted note, so there is no dev wallet to track."],
   ["Trade size and price", "Public", "Open notes carry their amount in plaintext. The curve state is a public contract."],
-  ["Volume, market cap, progress", "Public", "Everything a chart needs stays on the tape."],
-  ["Putting STRK into the pool", "Public", "Shielding shows your address and the amount, once. Spending from the pool does not."],
-  ["Taking funds out of the pool", "Public", "The destination address and amount are visible on the way out."],
+  ["Volume, market cap, curve progress", "Public", "Everything a chart needs is public."],
+  ["Shielding STRK", "Public", "Shielding shows your address and the amount, once. Trading from the pool does not."],
+  ["Unshielding", "Public", "The destination address and amount are visible."],
 ];
 
 export default function MethodPage() {
   return (
     <article className="article">
-      <span className="kicker">How it works</span>
-      <h1>The method</h1>
+      <span className="kicker">Docs</span>
+      <h1>How it works</h1>
       <p className="lede">
         A bonding curve is a price that moves with supply. Hushcurve keeps that price, and every trade that moves it, in
         plain view. What it drops is the link between a trade and the wallet behind it.
       </p>
 
-      <h2>What the chain shows, and what it does not</h2>
+      <h2>What is public and what is hidden</h2>
       <table className="ledger compare">
         <thead>
           <tr>
             <th>Fact</th>
-            <th>On the tape</th>
+            <th>On-chain</th>
             <th>Why</th>
           </tr>
         </thead>
@@ -36,14 +36,14 @@ export default function MethodPage() {
           {ROWS.map(([fact, state, why]) => (
             <tr key={fact}>
               <td>{fact}</td>
-              <td className={state === "Public" ? "" : "mono"}>{state === "Public" ? "Public" : "Withheld"}</td>
+              <td className={state === "Public" ? "" : "mono"}>{state}</td>
               <td className="muted">{why}</td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      <h2>One private order, start to finish</h2>
+      <h2>A private trade, step by step</h2>
       <p>
         Your wallet builds a STRK20 transaction with three actions: withdraw STRK from your notes to the launchpad, open an
         empty note for the token you are buying, and call the launchpad. The wallet proves it, a relayer submits it, and the
@@ -58,7 +58,7 @@ export default function MethodPage() {
           </defs>
           <rect x="10" y="50" width="140" height="70" fill="var(--paper)" stroke="var(--ink)" />
           <text x="80" y="80" textAnchor="middle">Your wallet</text>
-          <text x="80" y="98" textAnchor="middle" className="label">proves the order</text>
+          <text x="80" y="98" textAnchor="middle" className="label">proves the trade</text>
 
           <rect x="268" y="50" width="140" height="70" fill="var(--paper)" stroke="var(--ink)" />
           <text x="338" y="80" textAnchor="middle">STRK20 pool</text>
@@ -90,14 +90,14 @@ export default function MethodPage() {
         note for the change.
       </p>
 
-      <h2>The curve</h2>
+      <h2>The bonding curve</h2>
       <p>
         Every token has one billion supply. 800 million are sold along a constant-product curve over virtual reserves; the
         other 200 million wait for graduation. A 1% fee on each trade funds the protocol.
       </p>
       <p>
-        For the first minute after a launch the fee starts at 25% and falls to 1%. Bots that buy in the opening block pay
-        for the privilege; the creator&apos;s own first buy, made in the same transaction as the launch, pays the normal
+        Anti-snipe: for the first minute after launch the fee starts at 25% and falls to 1%. Bots buying in the first block pay
+        for it; the creator&apos;s dev buy, made in the same transaction as the launch, pays the normal
         fee.
       </p>
 
@@ -115,10 +115,10 @@ export default function MethodPage() {
 
       <h2>Wallets</h2>
       <p>
-        Private orders need a wallet that holds STRK20 notes and builds the proofs itself. Ready does this today and is what
-        Hushcurve is built around: it registers your viewing key, shields STRK, proves each order and hands it to a relayer.
-        The relayer charges a small fee from your shielded STRK, about 2 STRK per order on Sepolia. Xverse speaks the same
-        API but registers from its own screen. Any other Starknet wallet can still trade in the open.
+        Private trades need a wallet that holds STRK20 notes and generates the proofs itself. Ready does this today and is what
+        Hushcurve is built around: it registers your viewing key, shields STRK, proves each trade and hands it to a relayer.
+        The relayer charges a small fee from your shielded STRK, about 2 STRK per trade on Sepolia. Xverse speaks the same
+        API but registers from its own screen. Any other Starknet wallet can still trade publicly.
       </p>
 
       <h2>Limits worth knowing</h2>
@@ -126,7 +126,7 @@ export default function MethodPage() {
         <li>Amounts are public. A very distinctive size right after a distinctive deposit can be matched by timing.</li>
         <li>Shielding and withdrawing are public steps. Keep some distance between them and your trades.</li>
         <li>
-          Snipers do not need your identity to front-run a launch. The opening tax makes it expensive, not impossible; a
+          Snipers do not need your identity to front-run a launch. The anti-snipe fee makes it expensive, not impossible; a
           sealed opening auction is on the roadmap.
         </li>
         <li>This deployment is on Sepolia and has not been audited.</li>

@@ -8,7 +8,7 @@ export function WalletButton() {
   if (!address) {
     return (
       <button className="btn small" onClick={openPicker} disabled={connecting}>
-        {connecting ? "Connecting…" : "Connect"}
+        {connecting ? "Connecting…" : "Connect wallet"}
       </button>
     );
   }

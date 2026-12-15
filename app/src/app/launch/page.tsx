@@ -95,9 +95,9 @@ export default function LaunchPage() {
     !cleanSymbol && "Give it a ticker.",
     byteLength(cleanSymbol) > 12 && "Tickers stop at 12 bytes.",
     image && !cidOf(image) && "Images are IPFS only: upload one, or paste an ipfs:// link.",
-    route === "private" && quoteIn === 0n && "A private filing needs an opening buy. Your tokens land in a note only you can spend.",
-    fill?.completes && "That opening buy would take the whole curve. Go smaller.",
-    address && quoteIn > available && (route === "private" ? "Not enough STRK in the pool. Shield some in the Vault." : "Not enough STRK in your wallet."),
+    route === "private" && quoteIn === 0n && "A private launch needs a dev buy. Your tokens go into a shielded note only you can spend.",
+    fill?.completes && "That dev buy would buy out the whole curve. Use a smaller amount.",
+    address && quoteIn > available && (route === "private" ? "Not enough shielded STRK. Shield some on the Private balance page." : "Not enough STRK in your wallet."),
   ].filter(Boolean) as string[];
 
   async function file() {
@@ -108,11 +108,11 @@ export default function LaunchPage() {
     const input = { name: cleanName, symbol: cleanSymbol, image: image.trim(), salt, quoteIn, minOut };
     const ok =
       route === "private"
-        ? await submit(`File $${cleanSymbol}`, {
+        ? await submit(`Launch $${cleanSymbol}`, {
             kind: "private",
             actions: privateLaunch({ ...input, predicted, recipient: address }),
           })
-        : await submit(`File $${cleanSymbol}`, { kind: "public", calls: publicLaunch(input) });
+        : await submit(`Launch $${cleanSymbol}`, { kind: "public", calls: publicLaunch(input) });
     setBusy(false);
     if (ok) router.push(`/t/${predicted}`);
   }
@@ -120,12 +120,11 @@ export default function LaunchPage() {
   return (
     <div className="filing">
       <div>
-        <span className="kicker">Form HC-1 · Registration of a token</span>
-        <h1>File a launch</h1>
+        <span className="kicker">New token</span>
+        <h1>Launch a token</h1>
         <p className="intro">
-          Every token starts the same way: one billion supply, 800 million sold along the curve, 200 million held back for
-          the DEX pool it graduates into. You choose the name, the face, and whether your own first buy carries your
-          address.
+          Every token starts the same way: 1B supply, 800M sold on the bonding curve and 200M reserved for the Ekubo pool
+          it graduates into. You pick the name, ticker and image, and whether your wallet shows up as the creator.
         </p>
 
         <div className="form-grid">
@@ -157,7 +156,7 @@ export default function LaunchPage() {
               <input
                 className="input"
                 value={image}
-                placeholder="or paste an ipfs:// link — leave empty for a generated seal"
+                placeholder="or paste an ipfs:// link"
                 onChange={(e) => {
                   setImage(e.target.value.trim());
                   setLocalPreview(null);
@@ -167,14 +166,14 @@ export default function LaunchPage() {
             {uploadNote && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{uploadNote}</p>}
           </div>
           <label className="field">
-            <span className="kicker">Opening buy</span>
+            <span className="kicker">Dev buy</span>
             <div className="amount-row">
               <input className="input big" inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} />
               <span className="unit">STRK</span>
             </div>
           </label>
           <div className="field">
-            <span className="kicker">Filed as</span>
+            <span className="kicker">Launch type</span>
             <div className="route" style={{ marginTop: 4 }}>
               <label>
                 <input
@@ -184,13 +183,13 @@ export default function LaunchPage() {
                   disabled={strk20 === false}
                   onChange={() => setRoute("private")}
                 />
-                <b>Withheld</b>
-                <span>Launched from the pool. No creator address.</span>
+                <b>Private</b>
+                <span>Launched from the privacy pool. No creator address on-chain.</span>
               </label>
               <label>
                 <input type="radio" name="route" checked={route === "public"} onChange={() => setRoute("public")} />
-                <b>On the record</b>
-                <span>Your wallet is listed as creator.</span>
+                <b>Public</b>
+                <span>Your wallet is shown as the creator.</span>
               </label>
             </div>
           </div>
@@ -200,18 +199,18 @@ export default function LaunchPage() {
 
         <div className="form-foot">
           <button className="btn" onClick={file} disabled={address ? busy || problems.length > 0 || !predicted || !IS_DEPLOYED : false}>
-            {!address ? "Connect a wallet" : busy ? "Filing…" : "File it"}
+            {!address ? "Connect wallet" : busy ? "Launching…" : "Launch token"}
           </button>
           <span className="muted" style={{ fontSize: 13 }}>
             {address
-              ? `${route === "private" ? "Pool balance" : "Wallet balance"}: ${strk(available)} STRK`
-              : "Ready on Sepolia, with some shielded STRK, files privately."}
+              ? `${route === "private" ? "Shielded balance" : "Wallet balance"}: ${strk(available)} STRK`
+              : "Private launches need Ready on Sepolia with some shielded STRK."}
           </span>
         </div>
       </div>
 
       <aside className="preview-card">
-        <span className="kicker">As it will appear on the floor</span>
+        <span className="kicker">Preview</span>
         <div className="token-cell" style={{ margin: "18px 0 6px" }}>
           <Sigil
             address={predicted ?? "0x5eed"}
@@ -227,12 +226,12 @@ export default function LaunchPage() {
           </span>
         </div>
         <p className="mono muted" style={{ fontSize: 11, margin: "10px 0 0" }}>
-          {predicted ? `Will live at ${shortAddress(predicted)}` : "Address appears once name and ticker are set."}
+          {predicted ? `Token address ${shortAddress(predicted)}` : "The token address appears once name and ticker are set."}
         </p>
 
         <dl className="receipt" style={{ marginTop: 18 }}>
           <div>
-            <dt>Your opening buy gets</dt>
+            <dt>Dev buy gets</dt>
             <dd>{fill ? `${compact(fill.tokensOut)} ($${cleanSymbol || "…"})` : "—"}</dd>
           </div>
           <div>
@@ -240,7 +239,7 @@ export default function LaunchPage() {
             <dd>{fill ? percent(Number((fill.tokensOut * 10_000n) / 10n ** 27n) / 10_000) : "—"}</dd>
           </div>
           <div>
-            <dt>Creator on the record</dt>
+            <dt>Creator</dt>
             <dd>{route === "private" ? <Redacted chars={10} thin /> : address ? shortAddress(address) : "your wallet"}</dd>
           </div>
         </dl>
@@ -250,20 +249,20 @@ export default function LaunchPage() {
             <h4>Public</h4>
             <ul>
               <li>Name, ticker, image</li>
-              <li>Opening buy size</li>
+              <li>Dev buy size</li>
               <li>Every later trade</li>
             </ul>
           </div>
           <div style={{ gridColumn: "1 / -1" }}>
-            <h4>Opening minute</h4>
+            <h4>Anti-snipe</h4>
             <p style={{ margin: 0, color: "var(--ink-2)" }}>
-              Your opening buy pays 1%. Anyone else buying in the first minute starts at a 25% fee that falls to 1%.
+              Your dev buy pays the normal 1% fee. Everyone else pays 25% at launch, falling to 1% over the first minute.
             </p>
           </div>
           <div>
-            <h4>Withheld</h4>
+            <h4>Private</h4>
             <ul>
-              <li>{route === "private" ? "Who filed it" : "Nothing, on this route"}</li>
+              <li>{route === "private" ? "Who launched it" : "Nothing on a public launch"}</li>
               <li>{route === "private" ? "Where the creator's tokens sit" : "—"}</li>
               <li>{route === "private" ? "When the creator sells" : "—"}</li>
             </ul>

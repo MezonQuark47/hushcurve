@@ -17,10 +17,10 @@ export function Wire() {
 
   return (
     <div className="wire" aria-label="Latest trades">
-      <div className="wire-label">The wire</div>
+      <div className="wire-label">Live</div>
       <div className="wire-window">
         {trades.length === 0 ? (
-          <div className="wire-empty">{feed ? "Quiet so far. The first trade will show up here." : "Listening…"}</div>
+          <div className="wire-empty">{feed ? "No trades yet. New trades show up here." : "Loading…"}</div>
         ) : (
           // Rendered twice so the crawl loops without a seam.
           <div className="wire-track" style={{ ["--crawl" as string]: `${Math.max(30, trades.length * 7)}s` }}>

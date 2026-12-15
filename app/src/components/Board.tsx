@@ -12,7 +12,7 @@ type Sort = "new" | "close" | "busy";
 
 const SORTS: { key: Sort; label: string }[] = [
   { key: "new", label: "Newest" },
-  { key: "close", label: "Near graduation" },
+  { key: "close", label: "About to graduate" },
   { key: "busy", label: "Most traded" },
 ];
 
@@ -37,7 +37,7 @@ export function Board({ tokens, now }: { tokens: TokenRow[]; now: number }) {
   return (
     <section>
       <div className="section-head">
-        <h2>On the floor</h2>
+        <h2>Tokens</h2>
         <div className="tabs" role="group" aria-label="Sort tokens">
           {SORTS.map((s) => (
             <button key={s.key} aria-pressed={sort === s.key} onClick={() => setSort(s.key)}>
@@ -49,24 +49,24 @@ export function Board({ tokens, now }: { tokens: TokenRow[]; now: number }) {
 
       {rows.length === 0 ? (
         <div className="empty">
-          <h3>Nothing has been filed yet.</h3>
-          <p>The first token launched here gets serial No. 001.</p>
+          <h3>No tokens yet.</h3>
+          <p>Be the first to launch one.</p>
           <Link href="/launch" className="btn">
-            File a launch
+            Launch a token
           </Link>
         </div>
       ) : (
         <table className="ledger">
           <thead>
             <tr>
-              <th>No.</th>
+              <th>#</th>
               <th>Token</th>
               <th className="num">Market cap</th>
-              <th>Curve</th>
-              <th className="num" title="Share of circulating supply held inside the STRK20 pool">
-                Held unseen
+              <th>Bonding curve</th>
+              <th className="num" title="Share of circulating supply shielded in the STRK20 pool">
+                Held privately
               </th>
-              <th className="num">Trades · via pool</th>
+              <th className="num">Trades · private</th>
               <th className="num">Last trade</th>
             </tr>
           </thead>

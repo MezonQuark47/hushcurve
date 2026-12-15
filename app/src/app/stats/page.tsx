@@ -29,26 +29,26 @@ export default function StatsPage() {
 
   return (
     <div className="article stats" style={{ maxWidth: "none" }}>
-      <span className="kicker">Live from the Sepolia launchpad</span>
-      <h1>The numbers</h1>
+      <span className="kicker">Live from Starknet Sepolia</span>
+      <h1>Stats</h1>
       <p className="lede" style={{ maxWidth: "34em" }}>
-        Read straight from the launchpad's events and the STRK20 pool's balances. Nothing here is self-reported.
+        Read directly from launchpad events and STRK20 pool balances. Nothing here is self-reported.
       </p>
 
       <section className="figures stats-figures">
-        <Figure label="Tokens launched" value={String(tokens.length)} note={`${privateLaunches} with the creator withheld`} />
+        <Figure label="Tokens launched" value={String(tokens.length)} note={`${privateLaunches} launched privately`} />
         <Figure
           label="Trades"
           value={String(trades)}
-          note={trades ? `${percent(viaPool / trades, 0)} came through the pool` : "none yet"}
+          note={trades ? `${percent(viaPool / trades, 0)} private` : "none yet"}
         />
-        <Figure label="Volume" value={strk(volume, 1)} unit="STRK" note="buys and sells on the curves" />
+        <Figure label="Volume" value={strk(volume, 1)} unit="STRK" note="buys and sells on bonding curves" />
         <Figure
-          label="Held unseen"
+          label="Held privately"
           value={unseen === null ? "—" : percent(unseen, 1)}
-          note="of all circulating supply sits inside the pool"
+          note="of circulating supply is shielded"
         />
-        <Figure label="Graduated" value={String(graduated)} note="curves now locked in Ekubo pools" />
+        <Figure label="Graduated" value={String(graduated)} note="tokens with liquidity locked in Ekubo" />
         <Figure
           label="Protocol fees"
           value={config ? strk(config.fees, 2) : "—"}
@@ -67,10 +67,10 @@ export default function StatsPage() {
               <th>Token</th>
               <th>Creator</th>
               <th className="num">Trades</th>
-              <th className="num">Via pool</th>
+              <th className="num">Private</th>
               <th className="num">Volume</th>
-              <th className="num">Held unseen</th>
-              <th className="num">Stage</th>
+              <th className="num">Held privately</th>
+              <th className="num">Status</th>
             </tr>
           </thead>
           <tbody>
@@ -90,7 +90,7 @@ export default function StatsPage() {
                     </Link>
                   </td>
                   <td className="mono" style={{ fontSize: 12 }}>
-                    {t.privateLaunch ? "withheld" : "on record"}
+                    {t.privateLaunch ? "private" : "public"}
                   </td>
                   <td className="num">{t.trades}</td>
                   <td className="num">{t.trades ? percent(t.privateTrades / t.trades, 0) : "—"}</td>
@@ -106,9 +106,9 @@ export default function StatsPage() {
 
       <h2>What the figures mean</h2>
       <p>
-        <b>Via pool</b> counts trades whose sender was a STRK20 relayer rather than a wallet. <b>Held unseen</b> is the
-        token balance of the pool contract divided by everything sold off the curves: the share of supply nobody can
-        attribute to an address. Both come from public data; neither needs anyone&apos;s viewing key.
+        <b>Private</b> counts trades submitted by a STRK20 relayer instead of a wallet. <b>Held privately</b> is the
+        privacy pool&apos;s balance of a token divided by everything sold on its curve: the share of supply nobody can
+        tie to an address. Both come from public data; neither needs anyone&apos;s viewing key.
       </p>
     </div>
   );

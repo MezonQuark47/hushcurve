@@ -25,43 +25,43 @@ export default function FloorPage() {
     <>
       <section className="front">
         <div>
-          <div className="kicker rise">Bonding-curve launches · Starknet</div>
+          <div className="kicker rise">Private trading on Starknet</div>
           <h1 className="rise d1">
-            The tape is public.
+            Public charts.
             <br />
-            <em>The</em> <Redacted chars={4.2} label="buyers" /> <em>are not.</em>
+            <Redacted chars={4.2} label="Private" /> <em>wallets.</em>
           </h1>
           <p className="lede rise d2">
-            Launch a token on a bonding curve and trade it the way you would anywhere else. Price, size and volume go on
-            the public tape. Orders that come through the <span className="hl">STRK20 privacy pool</span> leave no wallet
-            behind: no copy-trade alerts, no dev wallet to watch, no history to dig through.
+            Launch a token on a bonding curve and trade it like on any launchpad. Price, volume and market cap are public.
+            Trades routed through the <span className="hl">STRK20 privacy pool</span> don&apos;t reveal the wallet:
+            no copy-trading, no dev-wallet tracking, no wallet history to dig through.
           </p>
           <div className="actions rise d3">
             <Link href="/launch" className="btn">
-              File a launch
+              Launch a token
             </Link>
             <Link href="/method" className="link">
-              Read the method
+              How it works
             </Link>
           </div>
           <p className="ready-note rise d3">
-            Private orders run through <b>Ready</b> on Starknet Sepolia.{" "}
-            <Link href="/vault">Five steps to set it up</Link>
+            Private trades run through <b>Ready</b> on Starknet Sepolia.{" "}
+            <Link href="/vault">Set up private trading</Link>
           </p>
         </div>
         <Exhibit trade={feed?.trades[0] ?? null} />
       </section>
 
       <section className="figures">
-        <Figure label="Tokens filed" value={String(tokens.length)} />
-        <Figure label="Trades on the tape" value={String(trades)} />
-        <Figure label="Came through the pool" value={trades ? percent(viaPool / trades, 0) : "—"} />
+        <Figure label="Tokens launched" value={String(tokens.length)} />
+        <Figure label="Trades" value={String(trades)} />
+        <Figure label="Private trades" value={trades ? percent(viaPool / trades, 0) : "—"} />
         <Figure label="Volume" value={strk(volume, 0)} unit="STRK" />
       </section>
 
       {error && !feed ? (
         <div className="empty">
-          <h3>The chain is not answering.</h3>
+          <h3>Can&apos;t reach Starknet right now.</h3>
           <p>{error}</p>
         </div>
       ) : (
@@ -89,19 +89,19 @@ function Exhibit({ trade }: { trade: TradeRow | null }) {
   const withheld = specimen || trade.private;
 
   return (
-    <aside className="exhibit rise d2" aria-label="The latest trade, as the chain sees it">
+    <aside className="exhibit rise d2" aria-label="The latest trade, as it appears on-chain">
       <div className="exhibit-head">
-        <h3>Exhibit A</h3>
-        <span className="kicker">{specimen ? "Specimen" : "Latest trade"}</span>
+        <h3>Latest trade</h3>
+        <span className="kicker">{specimen ? "Example" : "On-chain"}</span>
       </div>
       <dl>
         <dt>Token</dt>
         <dd>{trade ? `$${trade.symbol}` : "$QUIET"}</dd>
         <dt>Side</dt>
         <dd className={!trade || trade.isBuy ? "buy" : "sell"}>{!trade || trade.isBuy ? "Buy" : "Sell"}</dd>
-        <dt>Size</dt>
+        <dt>Amount</dt>
         <dd>{trade ? compact(BigInt(trade.tokens)) : "41.2M"} tokens</dd>
-        <dt>Settled</dt>
+        <dt>Value</dt>
         <dd>{trade ? strk(BigInt(trade.quote)) : "2.40"} STRK</dd>
         <dt>Price after</dt>
         <dd>{trade ? price(p) : "0.0{7}318"} STRK</dd>
@@ -111,10 +111,10 @@ function Exhibit({ trade }: { trade: TradeRow | null }) {
         <dd>{withheld ? <Redacted chars={13} thin /> : <Party address={trade.trader} />}</dd>
       </dl>
       <p className="note">
-        Every line above is on Starknet for anyone to read
-        {withheld ? ", except the last one. The order came through the pool, so there is no wallet to show." : ". This one was placed in the open."}
+        Every line above is public on Starknet
+        {withheld ? ", except the wallet. The trade went through the privacy pool, so there is no address to show." : ". This was a public trade, so the wallet is visible."}
       </p>
-      <span className="stamp">{withheld ? "Wallet withheld" : "Filed in the open"}</span>
+      <span className="stamp">{withheld ? "Wallet hidden" : "Public trade"}</span>
     </aside>
   );
 }
