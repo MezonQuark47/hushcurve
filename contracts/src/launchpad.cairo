@@ -330,10 +330,17 @@ pub mod Launchpad {
             assert(migrator.is_non_zero(), 'NO_MIGRATOR');
 
             // The pool opens at the curve's last price, so nobody gets a cheaper token on
-            // one side of graduation than on the other. The curve raised a little more than
-            // that takes; the rest is split like a trading fee.
-            let quote_amount = curve::mul_div(curve::LP_RESERVE, c.virtual_quote, c.virtual_tokens);
-            assert(quote_amount <= c.real_quote, 'BAD_GRADUATION');
+            // one side of graduation than on the other. With this split the curve raises a
+            // hair less than that takes (0.007%), so all of it goes in and the pool opens
+            // that much lower. Any surplus a different split leaves is shared like a fee.
+            let at_last_price = curve::mul_div(
+                curve::LP_RESERVE, c.virtual_quote, c.virtual_tokens,
+            );
+            let quote_amount = if at_last_price < c.real_quote {
+                at_last_price
+            } else {
+                c.real_quote
+            };
             let remainder = c.real_quote - quote_amount;
             let creator_part = curve::mul_div(remainder, CREATOR_SHARE_BPS, curve::BPS);
             self.creator_fees.write(token, self.creator_fees.read(token) + creator_part);

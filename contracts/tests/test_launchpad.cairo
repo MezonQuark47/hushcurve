@@ -365,8 +365,8 @@ fn last_buy_completes_the_curve_and_refunds() {
     assert_eq!(curve.phase, Phase::Complete);
     assert_eq!(curve.tokens_left, 0);
     let spent = 200 * STRK - balance(env.quote, bob);
-    // About 87.9 STRK reaches the reserves with these parameters, plus the 1% fee.
-    assert!(curve.real_quote > 87 * STRK && curve.real_quote < 89 * STRK);
+    // About 85 STRK reaches the reserves with these parameters, plus the 1% fee.
+    assert!(curve.real_quote > 84 * STRK && curve.real_quote < 86 * STRK);
     assert!(spent > curve.real_quote && spent < curve.real_quote * 102 / 100);
 
     fund(env, bob, STRK);
@@ -435,15 +435,15 @@ fn graduation_hands_liquidity_to_the_migrator() {
     let fees_before = pad(env).creator_fees(token);
     pad(env).graduate(token);
 
-    // The pool opens at the curve's last price; what the curve raised beyond that is
-    // split like a fee.
+    // pump.fun's split: the curve raises just under what the pool takes at the last
+    // price, so every unit raised goes into the pool and nothing is left to split.
     let at_last_price = mul_div(LP_RESERVE, last.virtual_quote, last.virtual_tokens);
-    let remainder = raised - at_last_price;
-    assert!(remainder < raised * 2 / 100);
+    assert!(raised <= at_last_price);
+    assert!(at_last_price - raised < at_last_price / 10_000);
     assert_eq!(pad(env).curve(token).phase, Phase::Graduated);
     assert_eq!(balance(token, migrator), LP_RESERVE);
-    assert_eq!(balance(env.quote, migrator), at_last_price);
-    assert_eq!(pad(env).creator_fees(token), fees_before + mul_div(remainder, 7000, 10000));
+    assert_eq!(balance(env.quote, migrator), raised);
+    assert_eq!(pad(env).creator_fees(token), fees_before);
     let (seen_token, seen_quote, token_amount, quote_amount) = IMockMigratorDispatcher {
         contract_address: migrator,
     }
@@ -451,8 +451,39 @@ fn graduation_hands_liquidity_to_the_migrator() {
     assert_eq!(seen_token, token);
     assert_eq!(seen_quote, env.quote);
     assert_eq!(token_amount, LP_RESERVE);
-    assert_eq!(quote_amount, at_last_price);
+    assert_eq!(quote_amount, raised);
     expect_revert(safe.graduate(token), 'NOT_COMPLETE');
+}
+
+#[test]
+fn a_usdc_curve_sells_out_and_graduates_whole() {
+    // The mainnet plan: a 6-decimal quote with 4,000 units of virtual liquidity. The
+    // launchpad never reads decimals, so this is about rounding at that scale.
+    let usdc: u128 = 1_000_000;
+    let env = setup();
+    start_cheat_caller_address(env.pad, env.owner);
+    ILaunchpadAdminDispatcher { contract_address: env.pad }.set_initial_virtual_quote(4_000 * usdc);
+    stop_cheat_caller_address(env.pad);
+    let token = launch_public(env, addr('alice'), 0);
+
+    let got = buy_public(env, addr('bob'), token, usdc);
+    assert!(got > 0);
+    assert_eq!(buy_public(env, addr('carol'), token, 20_000 * usdc), CURVE_SUPPLY - got);
+    let raised = pad(env).curve(token).real_quote;
+    // 4,000 x 793.1 / 279.9: about 11,334 USDC, for a market cap near 54,800 at the end.
+    assert!(raised > 11_330 * usdc && raised < 11_340 * usdc);
+
+    let (migrator, _) = declare("MockMigrator")
+        .unwrap()
+        .contract_class()
+        .deploy(@array![])
+        .unwrap();
+    start_cheat_caller_address(env.pad, env.owner);
+    ILaunchpadAdminDispatcher { contract_address: env.pad }.set_migrator(migrator);
+    stop_cheat_caller_address(env.pad);
+    pad(env).graduate(token);
+    assert_eq!(balance(env.quote, migrator), raised);
+    assert_eq!(balance(token, migrator), LP_RESERVE);
 }
 
 #[test]

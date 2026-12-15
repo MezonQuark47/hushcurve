@@ -1,12 +1,14 @@
 //! Constant-product pricing over virtual reserves. Every token starts with the same
-//! shape: 1B supply, 800M sold along the curve, 200M kept back for DEX liquidity.
+//! shape as on pump.fun: 1B supply, 793.1M sold along the curve, 206.9M kept back for
+//! DEX liquidity. With 1.073B virtual tokens that split makes the quote a sold-out curve
+//! raises match, within 0.007%, what the pool needs at the curve's last price.
 
 use crate::types::{BuyFill, Curve, Phase, SellFill};
 
 pub const BPS: u128 = 10_000;
 pub const TOTAL_SUPPLY: u128 = 1_000_000_000_000_000_000_000_000_000;
-pub const CURVE_SUPPLY: u128 = 800_000_000_000_000_000_000_000_000;
-pub const LP_RESERVE: u128 = 200_000_000_000_000_000_000_000_000;
+pub const CURVE_SUPPLY: u128 = 793_100_000_000_000_000_000_000_000;
+pub const LP_RESERVE: u128 = 206_900_000_000_000_000_000_000_000;
 pub const VIRTUAL_TOKENS: u128 = 1_073_000_000_000_000_000_000_000_000;
 /// The creator's buy in the launch transaction stops at 5% of supply.
 pub const MAX_DEV_BUY: u128 = 50_000_000_000_000_000_000_000_000;
