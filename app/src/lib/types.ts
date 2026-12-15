@@ -28,6 +28,8 @@ export type TokenRow = {
   volume24h: string;
   /** Everything this token has earned its creator so far, claimed or not. */
   creatorEarned: string;
+  /** Live price against the price 24 hours ago (or at launch, for younger tokens), as a ratio minus one. */
+  change24h: number;
 };
 
 export type TradeRow = {

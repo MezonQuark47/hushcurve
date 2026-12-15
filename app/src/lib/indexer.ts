@@ -1,7 +1,8 @@
 // Server-side read model. Pulls launchpad events incrementally and keeps the folded
 // state in memory; one Next.js server process serves every visitor from it.
 import type { RpcProvider } from "starknet";
-import { CURVE_SUPPLY, IS_DEPLOYED, LAUNCHPAD, LAUNCHPAD_FROM_BLOCK, POOL } from "./config";
+import { CURVE_SUPPLY, IS_DEPLOYED, LAUNCHPAD, LAUNCHPAD_FROM_BLOCK, POOL, VIRTUAL_TOKENS } from "./config";
+import { livePrice, spotPrice } from "./curve";
 import { decodeEvent, SELECTORS, type LaunchedEvent, type LaunchpadEvent, type TradeEvent } from "./events";
 import { normalize } from "./felt";
 import { poolPrice } from "./ekubo";
@@ -209,8 +210,24 @@ async function refreshHoldings() {
   index.holdingsAt = Date.now();
 }
 
+/** Price after the last trade at or before `at`, or the launch price if there was none. */
+function priceAt(token: string, launch: LaunchedEvent, at: number): number {
+  for (let i = index.trades.length - 1; i >= 0; i--) {
+    const t = index.trades[i];
+    if (t.timestamp <= at && t.token === token) return spotPrice({ virtualQuote: t.virtualQuote, virtualTokens: t.virtualTokens });
+  }
+  return spotPrice({ virtualQuote: launch.virtualQuote, virtualTokens: VIRTUAL_TOKENS });
+}
+
 function tokenRow(address: string, acc: TokenAcc): TokenRow {
   const l = acc.launch;
+  const now = livePrice({
+    phase: acc.phase,
+    dexPrice: acc.dexPrice,
+    virtualQuote: acc.virtualQuote.toString(),
+    virtualTokens: acc.virtualTokens.toString(),
+  });
+  const before = priceAt(address, l, Date.now() / 1000 - 86_400);
   return {
     address,
     name: l.name,
@@ -232,6 +249,7 @@ function tokenRow(address: string, acc: TokenAcc): TokenRow {
     poolHeld: acc.poolHeld === null ? null : acc.poolHeld.toString(),
     dexPrice: acc.dexPrice,
     creatorEarned: acc.creatorEarned.toString(),
+    change24h: before > 0 ? now / before - 1 : 0,
     volume24h: volumeSince(address, Date.now() / 1000 - 86_400).toString(),
   };
 }

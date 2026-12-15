@@ -67,6 +67,14 @@ export function liveMarketCap(t: Parameters<typeof livePrice>[0]): number {
   return livePrice(t) * Number(TOTAL_SUPPLY / 10n ** 18n);
 }
 
+/** Share of circulating supply held inside the STRK20 pool, i.e. by nobody anyone can name. */
+export function hiddenShare(t: { poolHeld: string | null; tokensLeft: string }): number | null {
+  if (t.poolHeld === null) return null;
+  const circulating = CURVE_SUPPLY - BigInt(t.tokensLeft);
+  if (circulating <= 0n) return 0;
+  return Number((BigInt(t.poolHeld) * 10_000n) / circulating) / 10_000;
+}
+
 export function progress(tokensLeft: bigint): number {
   return Number(((CURVE_SUPPLY - tokensLeft) * 10_000n) / CURVE_SUPPLY) / 10_000;
 }
