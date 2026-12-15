@@ -16,6 +16,7 @@ pub enum PoolAction {
     Launch: LaunchParams,
     Buy: BuyParams,
     Sell: SellParams,
+    Claim: ClaimParams,
 }
 
 #[derive(Serde, Drop, Debug)]
@@ -27,6 +28,8 @@ pub struct LaunchParams {
     pub quote_in: u128,
     pub min_tokens_out: u128,
     pub note_id: felt252,
+    /// Poseidon hash of the first key the anonymous creator will claim fees with.
+    pub creator_commit: felt252,
 }
 
 #[derive(Serde, Copy, Drop, Debug)]
@@ -44,6 +47,16 @@ pub struct SellParams {
     pub token: ContractAddress,
     pub tokens_in: u128,
     pub min_quote_out: u128,
+    pub note_id: felt252,
+}
+
+/// A private creator collecting fees. `key` must hash to the stored commitment and is
+/// spent by the claim; `next_commit` is the hash of the key for the next claim.
+#[derive(Serde, Copy, Drop, Debug)]
+pub struct ClaimParams {
+    pub token: ContractAddress,
+    pub key: felt252,
+    pub next_commit: felt252,
     pub note_id: felt252,
 }
 
@@ -79,6 +92,7 @@ pub struct Config {
     pub fees: u128,
     pub snipe_window: u64,
     pub snipe_start_bps: u128,
+    pub creator_share_bps: u128,
 }
 
 #[derive(Copy, Drop, Serde, PartialEq, Debug)]

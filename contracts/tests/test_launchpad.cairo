@@ -1,5 +1,6 @@
 use core::num::traits::Zero;
-use hushcurve::curve::{CURVE_SUPPLY, LP_RESERVE, TOTAL_SUPPLY, VIRTUAL_TOKENS};
+use core::poseidon::poseidon_hash_span;
+use hushcurve::curve::{CURVE_SUPPLY, LP_RESERVE, TOTAL_SUPPLY, VIRTUAL_TOKENS, mul_div};
 use hushcurve::launchpad::{
     ILaunchpadAdminDispatcher, ILaunchpadAdminDispatcherTrait, ILaunchpadAdminSafeDispatcher,
     ILaunchpadAdminSafeDispatcherTrait, ILaunchpadDispatcher, ILaunchpadDispatcherTrait,
@@ -10,7 +11,9 @@ use hushcurve::mocks::{
     IMockPoolDispatcherTrait, IMockPoolSafeDispatcher, IMockPoolSafeDispatcherTrait,
     IMockQuoteDispatcher, IMockQuoteDispatcherTrait,
 };
-use hushcurve::types::{BuyParams, LaunchParams, OpenNoteDeposit, Phase, PoolAction, SellParams};
+use hushcurve::types::{
+    BuyParams, ClaimParams, LaunchParams, OpenNoteDeposit, Phase, PoolAction, SellParams,
+};
 use openzeppelin_interfaces::erc20::{IERC20Dispatcher, IERC20DispatcherTrait};
 use snforge_std::{
     ContractClassTrait, DeclareResultTrait, EventSpyAssertionsTrait, declare, spy_events,
@@ -141,7 +144,7 @@ fn public_launch_opens_a_curve() {
 fn launch_with_dev_buy_sends_tokens_to_creator() {
     let env = setup();
     let alice = addr('alice');
-    let token = launch_public(env, alice, 2 * STRK);
+    let token = launch_public(env, alice, STRK);
 
     let held = balance(token, alice);
     assert!(held > 0);
@@ -161,7 +164,9 @@ fn public_buy_matches_quote() {
     assert_eq!(balance(token, bob), quoted.tokens_out);
     assert_eq!(quoted.fee, STRK / 10);
     assert_eq!(pad(env).curve(token).real_quote, 10 * STRK - STRK / 10);
-    assert_eq!(pad(env).config().fees, STRK / 10);
+    // The 1% fee splits as on Pons: 70% to the creator, 30% to the platform.
+    assert_eq!(pad(env).creator_fees(token), STRK / 10 * 7 / 10);
+    assert_eq!(pad(env).config().fees, STRK / 10 * 3 / 10);
 }
 
 #[test]
@@ -246,6 +251,7 @@ fn private_buy_fills_the_open_note() {
                             virtual_tokens: curve.virtual_tokens,
                             tokens_left: curve.tokens_left,
                             timestamp: 1_765_000_000,
+                            creator_fee: quoted.fee * 7 / 10,
                         },
                     ),
                 ),
@@ -290,22 +296,23 @@ fn private_sell_pays_into_a_quote_note() {
 #[test]
 fn private_launch_leaves_no_creator() {
     let env = setup();
-    IMockQuoteDispatcher { contract_address: env.quote }.mint(env.pool, (2 * STRK).into());
+    IMockQuoteDispatcher { contract_address: env.quote }.mint(env.pool, STRK.into());
     let predicted = pad(env).token_address("Night Owl", "OWL", 'salt-9');
 
     let deposits = through_pool(
         env,
         env.quote,
-        2 * STRK,
+        STRK,
         PoolAction::Launch(
             LaunchParams {
                 name: "Night Owl",
                 symbol: "OWL",
                 image: "ipfs://owl",
                 salt: 'salt-9',
-                quote_in: 2 * STRK,
+                quote_in: STRK,
                 min_tokens_out: 0,
                 note_id: 0x44,
+                creator_commit: 'commit',
             },
         ),
     );
@@ -424,11 +431,19 @@ fn graduation_hands_liquidity_to_the_migrator() {
     ILaunchpadAdminDispatcher { contract_address: env.pad }.set_migrator(migrator);
     stop_cheat_caller_address(env.pad);
 
+    let last = pad(env).curve(token);
+    let fees_before = pad(env).creator_fees(token);
     pad(env).graduate(token);
 
+    // The pool opens at the curve's last price; what the curve raised beyond that is
+    // split like a fee.
+    let at_last_price = mul_div(LP_RESERVE, last.virtual_quote, last.virtual_tokens);
+    let remainder = raised - at_last_price;
+    assert!(remainder < raised * 2 / 100);
     assert_eq!(pad(env).curve(token).phase, Phase::Graduated);
     assert_eq!(balance(token, migrator), LP_RESERVE);
-    assert_eq!(balance(env.quote, migrator), raised);
+    assert_eq!(balance(env.quote, migrator), at_last_price);
+    assert_eq!(pad(env).creator_fees(token), fees_before + mul_div(remainder, 7000, 10000));
     let (seen_token, seen_quote, token_amount, quote_amount) = IMockMigratorDispatcher {
         contract_address: migrator,
     }
@@ -436,7 +451,7 @@ fn graduation_hands_liquidity_to_the_migrator() {
     assert_eq!(seen_token, token);
     assert_eq!(seen_quote, env.quote);
     assert_eq!(token_amount, LP_RESERVE);
-    assert_eq!(quote_amount, raised);
+    assert_eq!(quote_amount, at_last_price);
     expect_revert(safe.graduate(token), 'NOT_COMPLETE');
 }
 
@@ -457,9 +472,11 @@ fn only_owner_withdraws_fees() {
     let amount = ILaunchpadAdminDispatcher { contract_address: env.pad }.withdraw_fees(treasury);
     stop_cheat_caller_address(env.pad);
 
-    assert_eq!(amount, STRK / 10);
-    assert_eq!(balance(env.quote, treasury), STRK / 10);
+    assert_eq!(amount, STRK / 10 * 3 / 10);
+    assert_eq!(balance(env.quote, treasury), amount);
     assert_eq!(pad(env).config().fees, 0);
+    start_cheat_caller_address(env.pad, env.owner);
+    expect_revert(safe.withdraw_fees(Zero::zero()), 'ZERO_RECIPIENT');
 }
 
 #[test]
@@ -543,19 +560,24 @@ fn sniper_pays_the_opening_tax() {
     start_cheat_block_timestamp_global(1_000_000);
     let token = launch_public(env, addr('alice'), 0);
 
-    let quoted = pad(env).quote_buy(token, 10 * STRK);
-    assert_eq!(quoted.fee, 10 * STRK / 4);
-    buy_public(env, addr('bot'), token, 10 * STRK);
-    assert_eq!(pad(env).config().fees, 10 * STRK / 4);
+    let quoted = pad(env).quote_buy(token, STRK);
+    assert_eq!(quoted.fee, STRK / 4);
+    buy_public(env, addr('bot'), token, STRK);
+    // The creator only shares in the base 1%; the tax above it is the platform's, or a
+    // creator could snipe their own launch and pay the tax to themselves.
+    let creator_part = STRK / 100 * 7 / 10;
+    assert_eq!(pad(env).creator_fees(token), creator_part);
+    assert_eq!(pad(env).config().fees, STRK / 4 - creator_part);
 }
 
 #[test]
 fn creator_opening_buy_is_not_taxed() {
     let env = setup_with(60, 2500);
     start_cheat_block_timestamp_global(1_000_000);
-    launch_public(env, addr('alice'), 2 * STRK);
-    // Only the normal 1% on the creator's own first buy.
-    assert_eq!(pad(env).config().fees, 2 * STRK / 100);
+    let token = launch_public(env, addr('alice'), STRK);
+    // Only the normal 1% on the creator's own first buy, split 70/30.
+    assert_eq!(pad(env).config().fees, STRK / 100 * 3 / 10);
+    assert_eq!(pad(env).creator_fees(token), STRK / 100 * 7 / 10);
 }
 
 #[test]
@@ -565,5 +587,183 @@ fn anti_snipe_settings_are_capped() {
     let admin = ILaunchpadAdminSafeDispatcher { contract_address: env.pad };
     start_cheat_caller_address(env.pad, env.owner);
     expect_revert(admin.set_anti_snipe(3601, 2500), 'SNIPE_WINDOW_TOO_LONG');
-    expect_revert(admin.set_anti_snipe(60, 5001), 'SNIPE_FEE_TOO_HIGH');
+    expect_revert(admin.set_anti_snipe(60, 9901), 'SNIPE_FEE_TOO_HIGH');
+    ILaunchpadAdminDispatcher { contract_address: env.pad }.set_anti_snipe(30, 9900);
+    expect_revert(admin.set_initial_virtual_quote(0), 'BAD_VIRTUAL_QUOTE');
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn dev_buy_stops_at_five_percent() {
+    let env = setup();
+    let alice = addr('alice');
+    // 2 STRK would buy about 66M tokens, more than 5% of supply.
+    fund(env, alice, 2 * STRK);
+    start_cheat_caller_address(env.pad, alice);
+    let safe = ILaunchpadSafeDispatcher { contract_address: env.pad };
+    expect_revert(safe.launch("Quiet Fox", "QFOX", "", 'salt-1', 2 * STRK, 0), 'DEV_BUY_TOO_LARGE');
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn early_buys_stop_at_five_and_a_half_percent() {
+    let env = setup_with(60, 2500);
+    start_cheat_block_timestamp_global(1_000_000);
+    let token = launch_public(env, addr('alice'), 0);
+    let bot = addr('bot');
+    fund(env, bot, 10 * STRK);
+    start_cheat_caller_address(env.pad, bot);
+    let safe = ILaunchpadSafeDispatcher { contract_address: env.pad };
+    expect_revert(safe.buy(token, 10 * STRK, 0), 'EARLY_BUY_TOO_LARGE');
+    // Once the opening window is over, the same order goes through.
+    start_cheat_block_timestamp_global(1_000_060);
+    assert!(safe.buy(token, 10 * STRK, 0).is_ok());
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn public_creator_claims_their_fees() {
+    let env = setup();
+    let alice = addr('alice');
+    let token = launch_public(env, alice, 0);
+    buy_public(env, addr('bob'), token, 10 * STRK);
+
+    let safe = ILaunchpadSafeDispatcher { contract_address: env.pad };
+    start_cheat_caller_address(env.pad, addr('mallory'));
+    expect_revert(safe.claim_creator_fees(token), 'ONLY_CREATOR');
+    start_cheat_caller_address(env.pad, alice);
+    let claimed = pad(env).claim_creator_fees(token);
+    assert_eq!(claimed, STRK / 10 * 7 / 10);
+    assert_eq!(balance(env.quote, alice), claimed);
+    assert_eq!(pad(env).creator_fees(token), 0);
+    expect_revert(safe.claim_creator_fees(token), 'NOTHING_TO_CLAIM');
+}
+
+fn launch_privately(env: Env, commit: felt252) -> ContractAddress {
+    IMockQuoteDispatcher { contract_address: env.quote }.mint(env.pool, STRK.into());
+    let deposits = through_pool(
+        env,
+        env.quote,
+        STRK,
+        PoolAction::Launch(
+            LaunchParams {
+                name: "Night Owl",
+                symbol: "OWL",
+                image: "",
+                salt: 'salt-9',
+                quote_in: STRK,
+                min_tokens_out: 0,
+                note_id: 0x44,
+                creator_commit: commit,
+            },
+        ),
+    );
+    *deposits.at(0).token
+}
+
+fn claim(key: felt252, next_key: felt252, token: ContractAddress) -> PoolAction {
+    PoolAction::Claim(
+        ClaimParams {
+            token, key, next_commit: poseidon_hash_span(array![next_key].span()), note_id: 0x55,
+        },
+    )
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn private_creator_claims_into_a_note() {
+    let env = setup();
+    let token = launch_privately(env, poseidon_hash_span(array!['key-1'].span()));
+    buy_public(env, addr('bob'), token, 10 * STRK);
+    let owed = pad(env).creator_fees(token);
+    assert!(owed > 0);
+    let pool_before = balance(env.quote, env.pool);
+
+    let deposits = through_pool(env, env.quote, 0, claim('key-1', 'key-2', token));
+    assert_eq!(*deposits.at(0), OpenNoteDeposit { note_id: 0x55, token: env.quote, amount: owed });
+    assert_eq!(balance(env.quote, env.pool), pool_before + owed);
+    assert_eq!(pad(env).creator_fees(token), 0);
+    assert_eq!(pad(env).creator_claims(token), 1);
+
+    // A key is spent by its claim; only the next one opens the next claim.
+    buy_public(env, addr('carol'), token, 5 * STRK);
+    let safe = IMockPoolSafeDispatcher { contract_address: env.pool };
+    expect_revert(
+        safe.run(env.pad, env.quote, 0, encode(claim('key-1', 'key-3', token))),
+        'WRONG_CREATOR_KEY',
+    );
+    through_pool(env, env.quote, 0, claim('key-2', 'key-3', token));
+    assert_eq!(pad(env).creator_claims(token), 2);
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn private_launch_needs_a_creator_key() {
+    let env = setup();
+    IMockQuoteDispatcher { contract_address: env.quote }.mint(env.pool, STRK.into());
+    let safe = IMockPoolSafeDispatcher { contract_address: env.pool };
+    let action = PoolAction::Launch(
+        LaunchParams {
+            name: "Night Owl",
+            symbol: "OWL",
+            image: "",
+            salt: 'salt-9',
+            quote_in: STRK,
+            min_tokens_out: 0,
+            note_id: 0x44,
+            creator_commit: 0,
+        },
+    );
+    expect_revert(safe.run(env.pad, env.quote, STRK, encode(action)), 'NO_CREATOR_KEY');
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn only_the_migrator_adds_creator_fees() {
+    let env = setup();
+    let token = launch_public(env, addr('alice'), 0);
+    start_cheat_caller_address(env.pad, addr('mallory'));
+    let safe = ILaunchpadSafeDispatcher { contract_address: env.pad };
+    expect_revert(safe.add_creator_fees(token, STRK), 'ONLY_MIGRATOR');
+}
+
+/// After every kind of movement, the launchpad's quote balance is exactly the curves'
+/// reserves plus the platform's and the creators' fees.
+#[test]
+fn every_unit_of_quote_is_accounted_for() {
+    let env = setup();
+    let alice = addr('alice');
+    let first = launch_public(env, alice, STRK);
+    let second = launch_privately(env, poseidon_hash_span(array!['key-1'].span()));
+    let bought = buy_public(env, addr('bob'), first, 7 * STRK);
+    buy_public(env, addr('bob'), second, 3 * STRK);
+
+    start_cheat_caller_address(first, addr('bob'));
+    erc20(first).approve(env.pad, (bought / 2).into());
+    stop_cheat_caller_address(first);
+    start_cheat_caller_address(env.pad, addr('bob'));
+    pad(env).sell(first, bought / 2, 0);
+    stop_cheat_caller_address(env.pad);
+
+    start_cheat_caller_address(env.pad, alice);
+    pad(env).claim_creator_fees(first);
+    stop_cheat_caller_address(env.pad);
+    through_pool(env, env.quote, 0, claim('key-1', 'key-2', second));
+
+    let expected = pad(env).curve(first).real_quote
+        + pad(env).curve(second).real_quote
+        + pad(env).config().fees
+        + pad(env).creator_fees(first)
+        + pad(env).creator_fees(second);
+    assert_eq!(balance(env.quote, env.pad), expected);
+}
+
+/// The browser hashes creator keys with starknet.js, which gives this value for 0x1234.
+/// If the two ever disagreed, no private creator could claim.
+#[test]
+fn creator_keys_hash_like_the_browser() {
+    assert_eq!(
+        poseidon_hash_span(array![0x1234].span()),
+        0x4e87ec1d3eba27ee5d1fb967121d0ae123b09f545e8f7cbd83f874d704659be,
+    );
 }

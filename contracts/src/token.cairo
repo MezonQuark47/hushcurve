@@ -1,9 +1,15 @@
+#[starknet::interface]
+pub trait IBurnable<TState> {
+    /// Burns the caller's own tokens. The migrator uses it for the token side of pool fees.
+    fn burn(ref self: TState, amount: u256);
+}
+
 /// Fixed-supply ERC20 deployed by the launchpad for every launch. The whole supply is
 /// minted to the launchpad, which sells it along the curve.
 #[starknet::contract]
 pub mod LaunchToken {
     use openzeppelin_token::erc20::{DefaultConfig, ERC20Component, ERC20HooksEmptyImpl};
-    use starknet::ContractAddress;
+    use starknet::{ContractAddress, get_caller_address};
 
     component!(path: ERC20Component, storage: erc20, event: ERC20Event);
 
@@ -34,5 +40,12 @@ pub mod LaunchToken {
     ) {
         self.erc20.initializer(name, symbol);
         self.erc20.mint(recipient, supply);
+    }
+
+    #[abi(embed_v0)]
+    impl BurnImpl of super::IBurnable<ContractState> {
+        fn burn(ref self: ContractState, amount: u256) {
+            self.erc20.burn(get_caller_address(), amount);
+        }
     }
 }

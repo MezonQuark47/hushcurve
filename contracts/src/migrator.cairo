@@ -18,11 +18,11 @@ pub struct Graduation {
 pub trait IEkuboMigrator<TState> {
     fn graduation(self: @TState, token: ContractAddress) -> Graduation;
     fn pool_key(self: @TState, token: ContractAddress, quote_token: ContractAddress) -> PoolKey;
-    /// Sends the position's trading fees to the treasury. Anyone may call it; the
-    /// liquidity itself can never be withdrawn.
-    fn collect_fees(
-        ref self: TState, token: ContractAddress, quote_token: ContractAddress,
-    ) -> (u128, u128);
+    /// Collects the position's trading fees. Anyone may call it; the liquidity itself can
+    /// never be withdrawn. The quote side is split like a curve fee, 70% to the token's
+    /// creator through the launchpad and 30% to the treasury; the token side is burned,
+    /// so nobody ever sells a token's own fees back into its pool.
+    fn collect_fees(ref self: TState, token: ContractAddress) -> (u128, u128);
 }
 
 #[starknet::contract]
@@ -44,7 +44,11 @@ pub mod EkuboMigrator {
         StoragePointerWriteAccess,
     };
     use starknet::{ContractAddress, get_caller_address, get_contract_address};
-    use crate::launchpad::IMigrator;
+    use crate::curve::{BPS, mul_div};
+    use crate::launchpad::{
+        CREATOR_SHARE_BPS, ILaunchpadDispatcher, ILaunchpadDispatcherTrait, IMigrator,
+    };
+    use crate::token::{IBurnableDispatcher, IBurnableDispatcherTrait};
     use super::{Graduation, IEkuboMigrator};
 
     const TWO_POW_64: u256 = 0x10000000000000000;
@@ -59,6 +63,7 @@ pub mod EkuboMigrator {
         tick_spacing: u128,
         treasury: ContractAddress,
         graduations: Map<ContractAddress, Graduation>,
+        quote_tokens: Map<ContractAddress, ContractAddress>,
     }
 
     #[event]
@@ -84,8 +89,9 @@ pub mod EkuboMigrator {
     pub struct FeesCollected {
         #[key]
         pub token: ContractAddress,
-        pub amount0: u128,
-        pub amount1: u128,
+        pub quote_to_creator: u128,
+        pub quote_to_treasury: u128,
+        pub tokens_burned: u128,
     }
 
     #[constructor]
@@ -155,6 +161,7 @@ pub mod EkuboMigrator {
                 .mint_and_deposit_and_clear_both(pool_key, max_bounds(pool_key.tick_spacing), 0);
 
             self.graduations.write(token, Graduation { position_id, liquidity });
+            self.quote_tokens.write(token, quote_token);
             self
                 .emit(
                     Migrated {
@@ -176,28 +183,47 @@ pub mod EkuboMigrator {
             self.key_for(token, quote_token)
         }
 
-        fn collect_fees(
-            ref self: ContractState, token: ContractAddress, quote_token: ContractAddress,
-        ) -> (u128, u128) {
+        fn collect_fees(ref self: ContractState, token: ContractAddress) -> (u128, u128) {
             let graduation = self.graduations.read(token);
             assert(graduation.position_id != 0, 'NOT_MIGRATED');
+            let quote_token = self.quote_tokens.read(token);
             let pool_key = self.key_for(token, quote_token);
             let (amount0, amount1) = IPositionsDispatcher {
                 contract_address: self.positions.read(),
             }
                 .collect_fees(graduation.position_id, pool_key, max_bounds(pool_key.tick_spacing));
+            let (tokens, quote) = if pool_key.token0 == token {
+                (amount0, amount1)
+            } else {
+                (amount1, amount0)
+            };
 
-            let treasury = self.treasury.read();
-            if amount0 > 0 {
-                IERC20Dispatcher { contract_address: pool_key.token0 }
-                    .transfer(treasury, amount0.into());
+            let to_creator = mul_div(quote, CREATOR_SHARE_BPS, BPS);
+            let to_treasury = quote - to_creator;
+            if to_creator > 0 {
+                let launchpad = self.launchpad.read();
+                IERC20Dispatcher { contract_address: quote_token }
+                    .transfer(launchpad, to_creator.into());
+                ILaunchpadDispatcher { contract_address: launchpad }
+                    .add_creator_fees(token, to_creator);
             }
-            if amount1 > 0 {
-                IERC20Dispatcher { contract_address: pool_key.token1 }
-                    .transfer(treasury, amount1.into());
+            if to_treasury > 0 {
+                IERC20Dispatcher { contract_address: quote_token }
+                    .transfer(self.treasury.read(), to_treasury.into());
             }
-            self.emit(FeesCollected { token, amount0, amount1 });
-            (amount0, amount1)
+            if tokens > 0 {
+                IBurnableDispatcher { contract_address: token }.burn(tokens.into());
+            }
+            self
+                .emit(
+                    FeesCollected {
+                        token,
+                        quote_to_creator: to_creator,
+                        quote_to_treasury: to_treasury,
+                        tokens_burned: tokens,
+                    },
+                );
+            (quote, tokens)
         }
     }
 

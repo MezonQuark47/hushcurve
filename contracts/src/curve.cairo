@@ -8,6 +8,11 @@ pub const TOTAL_SUPPLY: u128 = 1_000_000_000_000_000_000_000_000_000;
 pub const CURVE_SUPPLY: u128 = 800_000_000_000_000_000_000_000_000;
 pub const LP_RESERVE: u128 = 200_000_000_000_000_000_000_000_000;
 pub const VIRTUAL_TOKENS: u128 = 1_073_000_000_000_000_000_000_000_000;
+/// The creator's buy in the launch transaction stops at 5% of supply.
+pub const MAX_DEV_BUY: u128 = 50_000_000_000_000_000_000_000_000;
+/// While the anti-snipe fee runs, one buy stops at 5.5% of supply. Per order, not per
+/// wallet: wallets are exactly what a private launchpad cannot see.
+pub const MAX_EARLY_BUY: u128 = 55_000_000_000_000_000_000_000_000;
 
 pub fn new_curve(
     creator: starknet::ContractAddress, launched_at: u64, virtual_quote: u128,
@@ -85,7 +90,7 @@ pub fn sell(curve: Curve, tokens_in: u128, fee_bps: u128) -> (Curve, SellFill) {
     (next, SellFill { quote_out: out, quote_gross: gross, fee })
 }
 
-fn mul_div(a: u128, b: u128, c: u128) -> u128 {
+pub fn mul_div(a: u128, b: u128, c: u128) -> u128 {
     let a: u256 = a.into();
     let b: u256 = b.into();
     let c: u256 = c.into();

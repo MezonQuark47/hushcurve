@@ -19,6 +19,11 @@ pub trait ILaunchpad<TState> {
     /// been withdrawn to this contract; the returned deposits tell the pool which open
     /// notes to fill and with what.
     fn privacy_invoke(ref self: TState, action: PoolAction) -> Span<OpenNoteDeposit>;
+    /// Pays a public creator what their token has earned.
+    fn claim_creator_fees(ref self: TState, token: ContractAddress) -> u128;
+    /// The migrator's share of a graduated pool's trading fees for the creator. The quote
+    /// is transferred first.
+    fn add_creator_fees(ref self: TState, token: ContractAddress, amount: u128);
 
     fn curve(self: @TState, token: ContractAddress) -> Curve;
     fn image(self: @TState, token: ContractAddress) -> ByteArray;
@@ -31,6 +36,10 @@ pub trait ILaunchpad<TState> {
     ) -> ContractAddress;
     /// The fee a trade on this curve pays right now, including the opening tax.
     fn current_fee_bps(self: @TState, token: ContractAddress) -> u128;
+    /// Quote waiting for this token's creator.
+    fn creator_fees(self: @TState, token: ContractAddress) -> u128;
+    /// How many private claims this token's creator has made; their next key depends on it.
+    fn creator_claims(self: @TState, token: ContractAddress) -> u32;
     fn config(self: @TState) -> Config;
 }
 
@@ -46,7 +55,7 @@ pub trait ILaunchpadAdmin<TState> {
 }
 
 /// Seeds a DEX pool with a graduated curve's liquidity. The launchpad transfers the
-/// tokens and the raised quote first, then calls `migrate`.
+/// tokens and the quote first, then calls `migrate`.
 #[starknet::interface]
 pub trait IMigrator<TState> {
     fn migrate(
@@ -59,12 +68,17 @@ pub trait IMigrator<TState> {
 }
 
 pub const MAX_FEE_BPS: u128 = 300;
-pub const MAX_SNIPE_BPS: u128 = 5000;
+pub const MAX_SNIPE_BPS: u128 = 9900;
 pub const MAX_SNIPE_WINDOW: u64 = 3600;
+pub const MAX_VIRTUAL_QUOTE: u128 = 1_000_000_000_000_000_000_000_000_000_000;
+/// The creator's share of the trading fee, as on Pons: 70% to the creator, 30% to the
+/// platform. Fixed in the contract, so the owner can never cut it.
+pub const CREATOR_SHARE_BPS: u128 = 7000;
 
 #[starknet::contract]
 pub mod Launchpad {
     use core::num::traits::Zero;
+    use core::poseidon::poseidon_hash_span;
     use openzeppelin_access::ownable::OwnableComponent;
     use openzeppelin_interfaces::erc20::{IERC20Dispatcher, IERC20DispatcherTrait};
     use openzeppelin_utils::deployments::calculate_contract_address_from_deploy_syscall;
@@ -79,17 +93,19 @@ pub mod Launchpad {
     };
     use crate::curve;
     use crate::types::{
-        BuyFill, Config, Curve, LaunchParams, OpenNoteDeposit, Phase, PoolAction, SellFill,
+        BuyFill, ClaimParams, Config, Curve, LaunchParams, OpenNoteDeposit, Phase, PoolAction,
+        SellFill,
     };
     use super::{
-        ILaunchpad, ILaunchpadAdmin, IMigratorDispatcher, IMigratorDispatcherTrait, MAX_FEE_BPS,
-        MAX_SNIPE_BPS, MAX_SNIPE_WINDOW,
+        CREATOR_SHARE_BPS, ILaunchpad, ILaunchpadAdmin, IMigratorDispatcher,
+        IMigratorDispatcherTrait, MAX_FEE_BPS, MAX_SNIPE_BPS, MAX_SNIPE_WINDOW, MAX_VIRTUAL_QUOTE,
     };
 
     component!(path: OwnableComponent, storage: ownable, event: OwnableEvent);
 
     #[abi(embed_v0)]
-    impl OwnableMixinImpl = OwnableComponent::OwnableMixinImpl<ContractState>;
+    impl OwnableTwoStepMixinImpl =
+        OwnableComponent::OwnableTwoStepMixinImpl<ContractState>;
     impl OwnableInternalImpl = OwnableComponent::InternalImpl<ContractState>;
 
     #[storage]
@@ -106,9 +122,14 @@ pub mod Launchpad {
         // falls linearly to `fee_bps` over `snipe_window` seconds.
         snipe_window: u64,
         snipe_start_bps: u128,
+        // The platform's fees.
         fees: u128,
-        // Every unit of quote this contract is accounted for: curve reserves plus fees.
-        // Anything above it on the balance was just withdrawn to us by the pool.
+        creator_fees: Map<ContractAddress, u128>,
+        // Private creators: hash of the key that unlocks the next claim, and the claim count.
+        creator_commits: Map<ContractAddress, felt252>,
+        creator_claims: Map<ContractAddress, u32>,
+        // Every unit of quote this contract is accounted for: curve reserves, platform fees
+        // and creator fees. Anything above it on the balance was just sent to us.
         quote_held: u128,
         curves: Map<ContractAddress, Curve>,
         images: Map<ContractAddress, ByteArray>,
@@ -129,6 +150,8 @@ pub mod Launchpad {
         FeeSet: FeeSet,
         VirtualQuoteSet: VirtualQuoteSet,
         AntiSnipeSet: AntiSnipeSet,
+        CreatorFeesAdded: CreatorFeesAdded,
+        CreatorFeesClaimed: CreatorFeesClaimed,
     }
 
     #[derive(Drop, starknet::Event)]
@@ -167,7 +190,8 @@ pub mod Launchpad {
     }
 
     /// `quote_amount` is what the trader paid on a buy (after any refund) or received on
-    /// a sell. `trader` is zero for trades that came through the pool.
+    /// a sell. `trader` is zero for trades that came through the pool. `fee` is the whole
+    /// fee; `creator_fee` is the part of it that went to the token's creator.
     #[derive(Drop, starknet::Event)]
     pub struct Trade {
         #[key]
@@ -182,6 +206,7 @@ pub mod Launchpad {
         pub virtual_tokens: u128,
         pub tokens_left: u128,
         pub timestamp: u64,
+        pub creator_fee: u128,
     }
 
     #[derive(Drop, starknet::Event)]
@@ -191,6 +216,8 @@ pub mod Launchpad {
         pub real_quote: u128,
     }
 
+    /// `quote_amount` went into the pool at the curve's last price; `remainder` is what
+    /// the curve raised beyond that, split like a fee.
     #[derive(Drop, starknet::Event)]
     pub struct Graduated {
         #[key]
@@ -198,12 +225,29 @@ pub mod Launchpad {
         pub migrator: ContractAddress,
         pub token_amount: u128,
         pub quote_amount: u128,
+        pub remainder: u128,
     }
 
     #[derive(Drop, starknet::Event)]
     pub struct FeesWithdrawn {
         pub to: ContractAddress,
         pub amount: u128,
+    }
+
+    #[derive(Drop, starknet::Event)]
+    pub struct CreatorFeesAdded {
+        #[key]
+        pub token: ContractAddress,
+        pub amount: u128,
+    }
+
+    /// A private claim lands in a note, so the event carries no recipient.
+    #[derive(Drop, starknet::Event)]
+    pub struct CreatorFeesClaimed {
+        #[key]
+        pub token: ContractAddress,
+        pub amount: u128,
+        pub private: bool,
     }
 
     #[constructor]
@@ -219,7 +263,10 @@ pub mod Launchpad {
         snipe_start_bps: u128,
     ) {
         assert(fee_bps <= MAX_FEE_BPS, 'FEE_TOO_HIGH');
-        assert(initial_virtual_quote > 0, 'BAD_VIRTUAL_QUOTE');
+        assert(
+            initial_virtual_quote > 0 && initial_virtual_quote <= MAX_VIRTUAL_QUOTE,
+            'BAD_VIRTUAL_QUOTE',
+        );
         assert(snipe_window <= MAX_SNIPE_WINDOW, 'SNIPE_WINDOW_TOO_LONG');
         assert(snipe_start_bps <= MAX_SNIPE_BPS, 'SNIPE_FEE_TOO_HIGH');
         self.ownable.initializer(owner);
@@ -248,7 +295,6 @@ pub mod Launchpad {
             if quote_in > 0 {
                 self.pull_quote(caller, quote_in);
                 let fill = self.fill_buy(token, quote_in, min_tokens_out, caller, false, true);
-                assert(fill.refund == 0, 'DEV_BUY_TOO_LARGE');
                 erc20(token).transfer(caller, fill.tokens_out.into());
             }
             token
@@ -283,8 +329,17 @@ pub mod Launchpad {
             let migrator = self.migrator.read();
             assert(migrator.is_non_zero(), 'NO_MIGRATOR');
 
+            // The pool opens at the curve's last price, so nobody gets a cheaper token on
+            // one side of graduation than on the other. The curve raised a little more than
+            // that takes; the rest is split like a trading fee.
+            let quote_amount = curve::mul_div(curve::LP_RESERVE, c.virtual_quote, c.virtual_tokens);
+            assert(quote_amount <= c.real_quote, 'BAD_GRADUATION');
+            let remainder = c.real_quote - quote_amount;
+            let creator_part = curve::mul_div(remainder, CREATOR_SHARE_BPS, curve::BPS);
+            self.creator_fees.write(token, self.creator_fees.read(token) + creator_part);
+            self.fees.write(self.fees.read() + remainder - creator_part);
+
             let quote_token = self.quote_token.read();
-            let quote_amount = c.real_quote;
             c.phase = Phase::Graduated;
             self.curves.write(token, c);
             self.quote_held.write(self.quote_held.read() - quote_amount);
@@ -293,7 +348,12 @@ pub mod Launchpad {
             erc20(quote_token).transfer(migrator, quote_amount.into());
             IMigratorDispatcher { contract_address: migrator }
                 .migrate(token, quote_token, curve::LP_RESERVE, quote_amount);
-            self.emit(Graduated { token, migrator, token_amount: curve::LP_RESERVE, quote_amount });
+            self
+                .emit(
+                    Graduated {
+                        token, migrator, token_amount: curve::LP_RESERVE, quote_amount, remainder,
+                    },
+                );
         }
 
         fn privacy_invoke(ref self: ContractState, action: PoolAction) -> Span<OpenNoteDeposit> {
@@ -305,20 +365,29 @@ pub mod Launchpad {
             match action {
                 PoolAction::Launch(params) => {
                     let LaunchParams {
-                        name, symbol, image, salt, quote_in, min_tokens_out, note_id,
+                        name,
+                        symbol,
+                        image,
+                        salt,
+                        quote_in,
+                        min_tokens_out,
+                        note_id,
+                        creator_commit,
                     } = params;
                     // Without a first buy there is nothing to deliver to the creator's note,
                     // and a public launch would do the same job.
                     assert(quote_in > 0, 'DEV_BUY_REQUIRED');
-                    self.expect_from_pool(quote_token, self.quote_held.read(), quote_in);
+                    // Without a key the creator's fees could never be claimed.
+                    assert(creator_commit != 0, 'NO_CREATOR_KEY');
+                    self.expect_received(quote_token, self.quote_held.read(), quote_in);
                     let token = self.deploy_token(name, symbol, image, salt, nobody, true);
+                    self.creator_commits.write(token, creator_commit);
                     let fill = self.fill_buy(token, quote_in, min_tokens_out, nobody, true, true);
-                    assert(fill.refund == 0, 'DEV_BUY_TOO_LARGE');
                     release_to(pool, token, fill.tokens_out);
                     array![OpenNoteDeposit { note_id, token, amount: fill.tokens_out }].span()
                 },
                 PoolAction::Buy(params) => {
-                    self.expect_from_pool(quote_token, self.quote_held.read(), params.quote_in);
+                    self.expect_received(quote_token, self.quote_held.read(), params.quote_in);
                     let fill = self
                         .fill_buy(
                             params.token,
@@ -350,7 +419,7 @@ pub mod Launchpad {
                 },
                 PoolAction::Sell(params) => {
                     self
-                        .expect_from_pool(
+                        .expect_received(
                             params.token, self.tokens_held(params.token), params.tokens_in,
                         );
                     let fill = self
@@ -365,7 +434,32 @@ pub mod Launchpad {
                     ]
                         .span()
                 },
+                PoolAction::Claim(params) => {
+                    let amount = self.claim_privately(params);
+                    release_to(pool, quote_token, amount);
+                    array![OpenNoteDeposit { note_id: params.note_id, token: quote_token, amount },]
+                        .span()
+                },
             }
+        }
+
+        fn claim_creator_fees(ref self: ContractState, token: ContractAddress) -> u128 {
+            let creator = self.curves.read(token).creator;
+            assert(creator.is_non_zero() && get_caller_address() == creator, 'ONLY_CREATOR');
+            let amount = self.take_creator_fees(token);
+            erc20(self.quote_token.read()).transfer(creator, amount.into());
+            self.emit(CreatorFeesClaimed { token, amount, private: false });
+            amount
+        }
+
+        fn add_creator_fees(ref self: ContractState, token: ContractAddress, amount: u128) {
+            assert(get_caller_address() == self.migrator.read(), 'ONLY_MIGRATOR');
+            assert(self.curves.read(token).phase == Phase::Graduated, 'NOT_GRADUATED');
+            let held = self.quote_held.read();
+            self.expect_received(self.quote_token.read(), held, amount);
+            self.quote_held.write(held + amount);
+            self.creator_fees.write(token, self.creator_fees.read(token) + amount);
+            self.emit(CreatorFeesAdded { token, amount });
         }
 
         fn curve(self: @ContractState, token: ContractAddress) -> Curve {
@@ -411,6 +505,14 @@ pub mod Launchpad {
             self.fee_now(self.curves.read(token).launched_at)
         }
 
+        fn creator_fees(self: @ContractState, token: ContractAddress) -> u128 {
+            self.creator_fees.read(token)
+        }
+
+        fn creator_claims(self: @ContractState, token: ContractAddress) -> u32 {
+            self.creator_claims.read(token)
+        }
+
         fn config(self: @ContractState) -> Config {
             Config {
                 pool: self.pool.read(),
@@ -422,6 +524,7 @@ pub mod Launchpad {
                 fees: self.fees.read(),
                 snipe_window: self.snipe_window.read(),
                 snipe_start_bps: self.snipe_start_bps.read(),
+                creator_share_bps: CREATOR_SHARE_BPS,
             }
         }
     }
@@ -437,7 +540,7 @@ pub mod Launchpad {
 
         fn set_initial_virtual_quote(ref self: ContractState, virtual_quote: u128) {
             self.ownable.assert_only_owner();
-            assert(virtual_quote > 0, 'BAD_VIRTUAL_QUOTE');
+            assert(virtual_quote > 0 && virtual_quote <= MAX_VIRTUAL_QUOTE, 'BAD_VIRTUAL_QUOTE');
             self.initial_virtual_quote.write(virtual_quote);
             self.emit(VirtualQuoteSet { virtual_quote });
         }
@@ -461,6 +564,7 @@ pub mod Launchpad {
 
         fn withdraw_fees(ref self: ContractState, to: ContractAddress) -> u128 {
             self.ownable.assert_only_owner();
+            assert(to.is_non_zero(), 'ZERO_RECIPIENT');
             let amount = self.fees.read();
             self.fees.write(0);
             self.quote_held.write(self.quote_held.read() - amount);
@@ -482,6 +586,58 @@ pub mod Launchpad {
             }
             let elapsed: u128 = (now - launched_at).into();
             start - (start - base) * elapsed / window.into()
+        }
+
+        fn in_opening(self: @ContractState, launched_at: u64) -> bool {
+            get_block_timestamp() < launched_at + self.snipe_window.read()
+        }
+
+        /// The creator's part of a fee charged at `fee_bps`: their share of the base fee
+        /// only. The opening tax above the base goes to the platform, or a creator could
+        /// snipe their own launch and pay the tax to themselves.
+        fn creator_part(self: @ContractState, fee: u128, fee_bps: u128) -> u128 {
+            if fee == 0 || fee_bps == 0 {
+                return 0;
+            }
+            let base = self.fee_bps.read();
+            let base_part = if fee_bps <= base {
+                fee
+            } else {
+                curve::mul_div(fee, base, fee_bps)
+            };
+            curve::mul_div(base_part, CREATOR_SHARE_BPS, curve::BPS)
+        }
+
+        fn book_fee(
+            ref self: ContractState, token: ContractAddress, fee: u128, fee_bps: u128,
+        ) -> u128 {
+            let creator = self.creator_part(fee, fee_bps);
+            self.creator_fees.write(token, self.creator_fees.read(token) + creator);
+            self.fees.write(self.fees.read() + fee - creator);
+            creator
+        }
+
+        fn take_creator_fees(ref self: ContractState, token: ContractAddress) -> u128 {
+            let amount = self.creator_fees.read(token);
+            assert(amount > 0, 'NOTHING_TO_CLAIM');
+            self.creator_fees.write(token, 0);
+            self.quote_held.write(self.quote_held.read() - amount);
+            amount
+        }
+
+        /// The key is spent by this claim and the next one has to match `next_commit`.
+        /// The key travels in the clear, so it is good for exactly one claim.
+        fn claim_privately(ref self: ContractState, params: ClaimParams) -> u128 {
+            let ClaimParams { token, key, next_commit, note_id: _ } = params;
+            let commit = self.creator_commits.read(token);
+            assert(commit != 0, 'NO_CREATOR_KEY');
+            assert(poseidon_hash_span(array![key].span()) == commit, 'WRONG_CREATOR_KEY');
+            assert(next_commit != 0, 'NO_NEXT_KEY');
+            self.creator_commits.write(token, next_commit);
+            self.creator_claims.write(token, self.creator_claims.read(token) + 1);
+            let amount = self.take_creator_fees(token);
+            self.emit(CreatorFeesClaimed { token, amount, private: true });
+            amount
         }
 
         fn deploy_token(
@@ -536,7 +692,7 @@ pub mod Launchpad {
             let c = self.curves.read(token);
             assert(c.phase == Phase::Trading, 'NOT_TRADING');
             // The creator's first buy lands in the same transaction as the launch, so it
-            // cannot be a sniper and pays the normal fee.
+            // cannot be a sniper and pays the normal fee, but it stops at 5% of supply.
             let fee_bps = if opening {
                 self.fee_bps.read()
             } else {
@@ -544,10 +700,15 @@ pub mod Launchpad {
             };
             let (next, fill) = curve::buy(c, quote_in, fee_bps);
             assert(fill.tokens_out >= min_tokens_out, 'SLIPPAGE');
+            if opening {
+                assert(fill.tokens_out <= curve::MAX_DEV_BUY, 'DEV_BUY_TOO_LARGE');
+            } else if self.in_opening(c.launched_at) {
+                assert(fill.tokens_out <= curve::MAX_EARLY_BUY, 'EARLY_BUY_TOO_LARGE');
+            }
 
             self.curves.write(token, next);
             self.quote_held.write(self.quote_held.read() + fill.quote_net + fill.fee);
-            self.fees.write(self.fees.read() + fill.fee);
+            let creator_fee = self.book_fee(token, fill.fee, fee_bps);
             self
                 .emit(
                     Trade {
@@ -562,6 +723,7 @@ pub mod Launchpad {
                         virtual_tokens: next.virtual_tokens,
                         tokens_left: next.tokens_left,
                         timestamp: get_block_timestamp(),
+                        creator_fee,
                     },
                 );
             if next.phase == Phase::Complete {
@@ -580,12 +742,13 @@ pub mod Launchpad {
         ) -> SellFill {
             let c = self.curves.read(token);
             assert(c.phase == Phase::Trading, 'NOT_TRADING');
-            let (next, fill) = curve::sell(c, tokens_in, self.fee_now(c.launched_at));
+            let fee_bps = self.fee_now(c.launched_at);
+            let (next, fill) = curve::sell(c, tokens_in, fee_bps);
             assert(fill.quote_out >= min_quote_out, 'SLIPPAGE');
 
             self.curves.write(token, next);
             self.quote_held.write(self.quote_held.read() - fill.quote_out);
-            self.fees.write(self.fees.read() + fill.fee);
+            let creator_fee = self.book_fee(token, fill.fee, fee_bps);
             self
                 .emit(
                     Trade {
@@ -600,6 +763,7 @@ pub mod Launchpad {
                         virtual_tokens: next.virtual_tokens,
                         tokens_left: next.tokens_left,
                         timestamp: get_block_timestamp(),
+                        creator_fee,
                     },
                 );
             fill
@@ -610,9 +774,9 @@ pub mod Launchpad {
                 .transfer_from(from, get_contract_address(), amount.into());
         }
 
-        /// The pool moves funds here before calling `privacy_invoke`, so they show up as
-        /// balance we have not accounted for yet.
-        fn expect_from_pool(
+        /// Funds sent here before a call (by the pool, or the migrator's creator share)
+        /// show up as balance we have not accounted for yet.
+        fn expect_received(
             self: @ContractState, token: ContractAddress, accounted: u128, amount: u128,
         ) {
             let balance = erc20(token).balance_of(get_contract_address());
