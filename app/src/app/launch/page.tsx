@@ -11,6 +11,7 @@ import { randomSalt } from "@/lib/felt";
 import { cidOf, MAX_IMAGE_BYTES } from "@/lib/images";
 import { compact, percent, shortAddress, strk, toUnits } from "@/lib/format";
 import { predictTokenAddress, readConfig, type OnChainConfig } from "@/lib/rpc";
+import { byteLength, cleanLabel } from "@/lib/text";
 import { submit } from "@/state/jobs";
 import { useWallet } from "@/state/wallet";
 
@@ -23,12 +24,17 @@ export default function LaunchPage() {
   const [opening, setOpening] = useState("1");
   const [route, setRoute] = useState<"private" | "public">("private");
   const [salt, setSalt] = useState("0x1");
-  const [predicted, setPredicted] = useState<string | null>(null);
   const [config, setConfig] = useState<OnChainConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
+
+  // Object URLs hold the file in memory until revoked.
+  useEffect(() => {
+    if (!localPreview) return;
+    return () => URL.revokeObjectURL(localPreview);
+  }, [localPreview]);
 
   async function upload(file: File) {
     setUploadNote(null);
@@ -63,17 +69,14 @@ export default function LaunchPage() {
     if (strk20 === false) setRoute("public");
   }, [strk20]);
 
-  const cleanName = name.trim();
-  const cleanSymbol = symbol.trim().toUpperCase().replace(/^\$/, "");
-
-  useEffect(() => {
-    setPredicted(null);
-    if (!IS_DEPLOYED || !cleanName || !cleanSymbol) return;
-    const t = setTimeout(() => {
-      predictTokenAddress(cleanName, cleanSymbol, salt).then(setPredicted).catch(() => {});
-    }, 350);
-    return () => clearTimeout(t);
-  }, [cleanName, cleanSymbol, salt]);
+  // Invisible and direction-flipping characters never reach the chain, so a filing
+  // cannot pose as another token on the board.
+  const cleanName = cleanLabel(name);
+  const cleanSymbol = cleanLabel(symbol).toUpperCase().replace(/^\$/, "");
+  const predicted = useMemo(
+    () => (IS_DEPLOYED && cleanName && cleanSymbol ? predictTokenAddress(cleanName, cleanSymbol, salt) : null),
+    [cleanName, cleanSymbol, salt],
+  );
 
   const quoteIn = toUnits(opening) ?? 0n;
   const fill = useMemo(() => {
@@ -88,9 +91,9 @@ export default function LaunchPage() {
   const available = route === "private" ? shielded.get(STRK) : wallet.balance;
   const problems = [
     !cleanName && "Give it a name.",
-    cleanName.length > 32 && "Names stop at 32 characters.",
+    byteLength(cleanName) > 32 && "Names stop at 32 bytes. Letters like ç take two, emoji four.",
     !cleanSymbol && "Give it a ticker.",
-    cleanSymbol.length > 12 && "Tickers stop at 12 characters.",
+    byteLength(cleanSymbol) > 12 && "Tickers stop at 12 bytes.",
     image && !cidOf(image) && "Images are IPFS only: upload one, or paste an ipfs:// link.",
     route === "private" && quoteIn === 0n && "A private filing needs an opening buy. Your tokens land in a note only you can spend.",
     fill?.completes && "That opening buy would take the whole curve. Go smaller.",

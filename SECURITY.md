@@ -62,10 +62,17 @@ deployment.
 - Content Security Policy, `frame-ancestors 'none'`, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`
   and HSTS are set on every page.
 - Token images are IPFS only and are served through `/api/img`, so a token's creator never sees the address of anyone
-  who views it. The proxy fetches from a fixed list of gateways, caps the size at 2 MB and checks the file's own bytes
-  for PNG, JPEG, GIF or WebP; SVG is refused.
-- Uploads are limited to 1 MB, checked the same way, and rate-limited per address.
-- Every felt sent to the wallet is canonicalised; transactions are refused when the wallet is not on Sepolia.
+  who views it. The proxy only serves images that a token on this launchpad uses, so it cannot be used to host other
+  files under this domain. It fetches from a fixed list of gateways, caps the size at 2 MB and checks the file's own
+  bytes for PNG, JPEG, GIF or WebP; SVG is refused. The operator can withhold an image with `BLOCKED_IMAGE_CIDS`.
+- Uploads only come from the launch form on this site, are limited to 1 MB, checked the same way and rate-limited.
+  Before pinning, the server strips every piece of metadata (EXIF with GPS position and camera serial, XMP, comments,
+  embedded thumbnails, trailing data), since a pinned file is public for good and could otherwise name a withheld
+  creator.
+- Token names and tickers are shown without control, direction-changing or invisible characters, so one token cannot
+  pose as another, and launch metadata that is not well-formed is ignored.
+- Every felt sent to the wallet is canonicalised. The wallet is asked for its network right before every signature,
+  and nothing is sent unless it answers Sepolia. A private launch's token address is computed locally, not fetched.
 - Balance reads still go from the browser to a public Starknet RPC, which therefore sees the reader's IP next to the
   address being read.
 

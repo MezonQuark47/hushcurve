@@ -1,11 +1,16 @@
-import { RpcProvider } from "starknet";
-import { LAUNCHPAD, MIGRATOR, RPC_URLS } from "./config";
-import { encodeByteArray, normalize } from "./felt";
+import { hash, RpcProvider } from "starknet";
+import { LAUNCHPAD, MIGRATOR, RPC_URLS, TOKEN_CLASS, TOTAL_SUPPLY } from "./config";
+import { encodeByteArray, normalize, u256 } from "./felt";
 
 const providers = RPC_URLS.map((nodeUrl) => new RpcProvider({ nodeUrl }));
 
 export function provider(): RpcProvider {
   return providers[0];
+}
+
+/** Every configured endpoint, preferred first. */
+export function allProviders(): readonly RpcProvider[] {
+  return providers;
 }
 
 /** Tries each endpoint in turn; public RPCs drop requests now and then. */
@@ -75,6 +80,12 @@ export async function readConfig(): Promise<OnChainConfig> {
   };
 }
 
+/** What a trade on this curve pays right now, opening tax included. */
+export async function readFeeBps(token: string): Promise<bigint> {
+  const r = await call(LAUNCHPAD, "current_fee_bps", [token]);
+  return BigInt(r[0]);
+}
+
 /** The locked Ekubo position a graduated token's liquidity sits in. */
 export async function readGraduation(token: string): Promise<{ positionId: number; liquidity: bigint }> {
   const r = await call(MIGRATOR, "graduation", [token]);
@@ -86,9 +97,14 @@ export async function balanceOf(token: string, owner: string): Promise<bigint> {
   return BigInt(r[0]) + (BigInt(r[1] ?? 0) << 128n);
 }
 
-export async function predictTokenAddress(name: string, symbol: string, salt: string): Promise<string> {
-  const r = await call(LAUNCHPAD, "token_address", [...encodeByteArray(name), ...encodeByteArray(symbol), salt]);
-  return normalize(r[0]);
+/**
+ * Where `launch` will deploy this token. Worked out locally, the same way the launchpad's
+ * `token_address` view does, so a private launch never opens its note on an address an
+ * RPC handed back late or wrong.
+ */
+export function predictTokenAddress(name: string, symbol: string, salt: string): string {
+  const calldata = [...encodeByteArray(name), ...encodeByteArray(symbol), ...u256(TOTAL_SUPPLY), LAUNCHPAD];
+  return normalize(hash.calculateContractAddressFromHash(salt, TOKEN_CLASS, calldata, LAUNCHPAD));
 }
 
 export async function blockNumber(): Promise<number> {

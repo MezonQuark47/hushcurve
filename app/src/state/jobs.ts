@@ -1,6 +1,6 @@
 "use client";
 import { create } from "zustand";
-import type { Call } from "starknet";
+import { walletV6, type Call } from "starknet";
 import type { Strk20Action } from "@/lib/actions";
 import { provider } from "@/lib/rpc";
 import { onWrongNetwork, useWallet } from "./wallet";
@@ -39,16 +39,30 @@ type Payload = { kind: "public"; calls: Call[] } | { kind: "private"; actions: S
  * Pool transactions verify a STARK proof on-chain, so the wait is longer than usual.
  */
 export async function submit(label: string, payload: Payload): Promise<boolean> {
-  const { account, chainId } = useWallet.getState();
-  if (!account) return false;
+  const { account, wallet } = useWallet.getState();
+  if (!account || !wallet) return false;
 
   const id = nextId++;
-  // Never let a wallet sitting on mainnet sign one of these.
-  if (onWrongNetwork(chainId)) {
+  // Never let a wallet sitting on mainnet sign one of these. Asked fresh every time:
+  // not every wallet announces a network switch, so the stored value can be stale.
+  let chainId: string | null = null;
+  try {
+    chainId = String(await walletV6.requestChainId(wallet));
+    useWallet.setState({ chainId });
+  } catch {
+    // treated as the wrong network below
+  }
+  if (chainId === null || onWrongNetwork(chainId)) {
     useJobs.setState((s) => ({
       jobs: [
         ...s.jobs.slice(-3),
-        { id, label, private: payload.kind === "private", status: "failed", error: "Your wallet is not on Sepolia. Nothing was sent." },
+        {
+          id,
+          label,
+          private: payload.kind === "private",
+          status: "failed",
+          error: chainId === null ? "Could not ask the wallet which network it is on. Nothing was sent." : "Your wallet is not on Sepolia. Nothing was sent.",
+        },
       ],
     }));
     return false;

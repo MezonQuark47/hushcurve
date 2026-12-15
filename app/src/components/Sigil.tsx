@@ -1,3 +1,5 @@
+"use client";
+import { useState } from "react";
 import { imageSrc } from "@/lib/images";
 
 // Every token gets a seal derived from its address, so two launches never look alike
@@ -19,11 +21,13 @@ export function Sigil({
   preview?: string;
 }) {
   const src = preview ?? imageSrc(image);
-  if (src) {
+  // An image the proxy will not serve (gone from IPFS, blocked, not a token's) falls back to the seal.
+  const [broken, setBroken] = useState<string | null>(null);
+  if (src && broken !== src) {
     return (
       <span className="sigil photo" style={{ width: size, height: size }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" />
+        <img src={src} alt="" referrerPolicy="no-referrer" loading="lazy" onError={() => setBroken(src)} />
       </span>
     );
   }

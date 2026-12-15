@@ -1,9 +1,12 @@
 // Server-side read model. Pulls launchpad events incrementally and keeps the folded
 // state in memory; one Next.js server process serves every visitor from it.
+import type { RpcProvider } from "starknet";
 import { CURVE_SUPPLY, IS_DEPLOYED, LAUNCHPAD, LAUNCHPAD_FROM_BLOCK, POOL } from "./config";
-import { decodeEvent, SELECTORS, type LaunchedEvent, type TradeEvent } from "./events";
+import { decodeEvent, SELECTORS, type LaunchedEvent, type LaunchpadEvent, type TradeEvent } from "./events";
 import { normalize } from "./felt";
-import { balanceOf, withProvider } from "./rpc";
+import { cidOf } from "./images";
+import { allProviders, balanceOf } from "./rpc";
+import { cleanLabel } from "./text";
 import type { Feed, Phase, TokenDetail, TokenRow, TradeRow } from "./types";
 
 type TokenAcc = {
@@ -24,13 +27,16 @@ type Index = {
   nextBlock: number;
   latestBlock: number;
   syncedAt: number;
+  failedAt: number;
   holdingsAt: number;
   tokens: Map<string, TokenAcc>;
   trades: TradeEvent[];
 };
 
 const FRESH_MS = 5_000;
+const RETRY_MS = 3_000;
 const HOLDINGS_MS = 20_000;
+const HOLDINGS_PARALLEL = 6;
 const BLOCK_SPAN = 20_000;
 
 const store = globalThis as unknown as { __hushIndex?: Index; __hushSync?: Promise<void> | null };
@@ -42,6 +48,7 @@ if (store.__hushIndex?.launchpad !== LAUNCHPAD) {
     nextBlock: LAUNCHPAD_FROM_BLOCK,
     latestBlock: 0,
     syncedAt: 0,
+    failedAt: 0,
     holdingsAt: 0,
     tokens: new Map(),
     trades: [],
@@ -49,40 +56,70 @@ if (store.__hushIndex?.launchpad !== LAUNCHPAD) {
 }
 const index: Index = store.__hushIndex;
 
+/**
+ * Brings the index up to date. When the chain cannot be reached and something was read
+ * before, the last good state is served rather than an error.
+ */
 async function sync(): Promise<void> {
-  if (Date.now() - index.syncedAt < FRESH_MS) return;
+  const now = Date.now();
+  if (now - index.syncedAt < FRESH_MS) return;
+  if (now - index.failedAt < RETRY_MS && index.syncedAt > 0) return;
+  store.__hushSync ??= pullFromAny().finally(() => {
+    store.__hushSync = null;
+  });
+  try {
+    await store.__hushSync;
+  } catch (err) {
+    index.failedAt = Date.now();
+    if (index.syncedAt === 0) throw err;
+  }
+}
+
+/** One endpoint per pull: block heights and continuation tokens do not carry across providers. */
+async function pullFromAny(): Promise<void> {
+  let last: unknown;
+  for (const p of allProviders()) {
+    try {
+      await pull(p);
+      return;
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw last;
+}
+
+async function pull(p: RpcProvider) {
+  const latest = await p.getBlockNumber();
   if (!IS_DEPLOYED) {
-    index.latestBlock = await withProvider((p) => p.getBlockNumber());
+    index.latestBlock = latest;
     index.syncedAt = Date.now();
     return;
   }
-  store.__hushSync ??= pull().finally(() => {
-    store.__hushSync = null;
-  });
-  await store.__hushSync;
-}
-
-async function pull() {
-  const latest = await withProvider((p) => p.getBlockNumber());
   const keys = [[SELECTORS.launched, SELECTORS.trade, SELECTORS.completed, SELECTORS.graduated]];
 
   for (let from = index.nextBlock; from <= latest; from += BLOCK_SPAN) {
     const to = Math.min(latest, from + BLOCK_SPAN - 1);
+    // A span is folded only once every page of it has arrived. Folding page by page
+    // and failing halfway would fold the first pages twice on the next attempt.
+    const span: LaunchpadEvent[] = [];
     let continuation: string | undefined;
     do {
-      const page = await withProvider((p) =>
-        p.getEvents({
-          address: LAUNCHPAD,
-          from_block: { block_number: from },
-          to_block: { block_number: to },
-          keys,
-          chunk_size: 1000,
-          continuation_token: continuation,
-        }),
-      );
-      for (const raw of page.events) fold(raw);
+      const page = await p.getEvents({
+        address: LAUNCHPAD,
+        from_block: { block_number: from },
+        to_block: { block_number: to },
+        keys,
+        chunk_size: 1000,
+        continuation_token: continuation,
+      });
+      for (const raw of page.events) {
+        const event = safeDecode(raw);
+        if (event) span.push(event);
+      }
       continuation = page.continuation_token;
     } while (continuation);
+    for (const event of span) fold(event);
     index.nextBlock = to + 1;
   }
 
@@ -91,13 +128,24 @@ async function pull() {
   if (Date.now() - index.holdingsAt > HOLDINGS_MS) await refreshHoldings();
 }
 
-function fold(raw: Parameters<typeof decodeEvent>[0]) {
-  const event = decodeEvent(raw);
-  if (!event) return;
+/** A launch with a malformed name or a layout this version does not know is skipped, not fatal. */
+function safeDecode(raw: Parameters<typeof decodeEvent>[0]): LaunchpadEvent | null {
+  try {
+    return decodeEvent(raw);
+  } catch (err) {
+    console.warn("indexer: skipped an event it could not read", raw.transaction_hash, err);
+    return null;
+  }
+}
 
+function fold(event: LaunchpadEvent) {
   if (event.kind === "launched") {
+    if (index.tokens.has(event.token)) return;
+    const name = cleanLabel(event.name);
+    const symbol = cleanLabel(event.symbol);
+    if (!name || !symbol) return;
     index.tokens.set(event.token, {
-      launch: event,
+      launch: { ...event, name, symbol },
       virtualQuote: event.virtualQuote,
       virtualTokens: event.virtualTokens,
       tokensLeft: CURVE_SUPPLY,
@@ -130,16 +178,19 @@ function fold(raw: Parameters<typeof decodeEvent>[0]) {
 }
 
 async function refreshHoldings() {
-  const entries = [...index.tokens.entries()];
-  await Promise.all(
-    entries.map(async ([address, acc]) => {
+  const queue = [...index.tokens.entries()];
+  // A handful at a time, so a board full of launches does not trip the RPC's rate limit.
+  const worker = async () => {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const [address, acc] = next;
       try {
         acc.poolHeld = await balanceOf(address, POOL);
       } catch {
         // keep the last known value
       }
-    }),
-  );
+    }
+  };
+  await Promise.all(Array.from({ length: HOLDINGS_PARALLEL }, worker));
   index.holdingsAt = Date.now();
 }
 
@@ -202,4 +253,12 @@ export async function getToken(address: string): Promise<TokenDetail | null> {
   if (!acc) return null;
   const trades = index.trades.filter((t) => t.token === key).map(tradeRow);
   return { token: tokenRow(key, acc), trades };
+}
+
+/** Whether some token on this launchpad uses this image. The image proxy serves nothing else. */
+export async function isTokenImage(cid: string): Promise<boolean> {
+  const known = () => [...index.tokens.values()].some((acc) => cidOf(acc.launch.image) === cid);
+  if (known()) return true;
+  await sync();
+  return known();
 }

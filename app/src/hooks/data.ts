@@ -48,7 +48,15 @@ export function useFeed() {
 }
 
 export function useTokenDetail(address: string) {
-  return usePoll(() => getJson<TokenDetail>(`/api/token/${address}`), 5000, address);
+  // The address comes from the URL, so it is checked before it becomes part of a request path.
+  return usePoll(
+    () =>
+      /^0x[0-9a-fA-F]{1,64}$/.test(address)
+        ? getJson<TokenDetail>(`/api/token/${address}`)
+        : Promise.reject(new Error("That is not a token address.")),
+    5000,
+    address,
+  );
 }
 
 /** Shielded balances, read through the wallet so the app never sees a viewing key. */

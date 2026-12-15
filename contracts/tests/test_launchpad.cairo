@@ -16,7 +16,8 @@ use snforge_std::{
     ContractClassTrait, DeclareResultTrait, EventSpyAssertionsTrait, declare, spy_events,
     start_cheat_block_timestamp_global, start_cheat_caller_address, stop_cheat_caller_address,
 };
-use starknet::ContractAddress;
+use starknet::syscalls::call_contract_syscall;
+use starknet::{ContractAddress, SyscallResult};
 
 const STRK: u128 = 1_000_000_000_000_000_000;
 const VIRTUAL_QUOTE: u128 = 30_000_000_000_000_000_000;
@@ -469,6 +470,44 @@ fn launch_checks_metadata() {
     let safe = ILaunchpadSafeDispatcher { contract_address: env.pad };
     expect_revert(safe.launch("", "X", "", 1, 0, 0), 'BAD_NAME');
     expect_revert(safe.launch("Name", "WAYTOOLONGSYMBOL", "", 2, 0, 0), 'BAD_SYMBOL');
+}
+
+/// Raw `launch` calldata with a hand-written name and a well-formed ticker and image.
+fn launch_with_raw_name(
+    env: Env, name: Array<felt252>, salt: felt252,
+) -> SyscallResult<Span<felt252>> {
+    let mut calldata = name;
+    let symbol: ByteArray = "STRK";
+    let image: ByteArray = "";
+    symbol.serialize(ref calldata);
+    image.serialize(ref calldata);
+    calldata.append(salt);
+    calldata.append(0);
+    calldata.append(0);
+    start_cheat_caller_address(env.pad, addr('alice'));
+    let result = call_contract_syscall(env.pad, selector!("launch"), calldata.span());
+    stop_cheat_caller_address(env.pad);
+    result
+}
+
+/// A ByteArray whose pending word holds more bytes than its declared length would read as
+/// one name here ("S") and another in a wallet that reads the whole word ("Starknet
+/// Token"). The entry point's own deserialisation turns such names away; this keeps it so.
+#[test]
+#[feature("safe_dispatcher")]
+fn launch_rejects_malformed_names() {
+    let env = setup();
+    expect_revert(
+        launch_with_raw_name(env, array![0, 'Starknet Token', 1], 1),
+        'Failed to deserialize param #1',
+    );
+    // A full 31-byte word left in the pending slot instead of the data array.
+    expect_revert(
+        launch_with_raw_name(env, array![0, 'abcdefghijklmnopqrstuvwxyz01234', 31], 2),
+        'Failed to deserialize param #1',
+    );
+    // The same name in canonical form goes through.
+    assert!(launch_with_raw_name(env, array![0, 'Starknet Token', 14], 3).is_ok());
 }
 
 #[test]

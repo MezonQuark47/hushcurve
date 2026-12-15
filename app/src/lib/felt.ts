@@ -1,5 +1,6 @@
 const encoder = new TextEncoder();
-const decoder = new TextDecoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
+const WORD_LIMIT = 1n << 248n;
 
 export const hex = (v: bigint | number | string) => "0x" + BigInt(v).toString(16);
 
@@ -26,11 +27,29 @@ export function encodeByteArray(value: string): string[] {
   return [hex(words.length), ...words, bytesToFelt(pending), hex(pending.length)];
 }
 
+/**
+ * Strict: throws unless the value is in canonical form. Cairo's serde does not check
+ * that the pending word fits its declared length, and a value that breaks that rule
+ * reads differently here than in a wallet or an explorer.
+ */
 export function decodeByteArray(felts: string[], at: number): { value: string; next: number } {
-  const count = Number(BigInt(felts[at]));
+  const word = (i: number) => {
+    if (i >= felts.length) throw new Error("ByteArray runs past the end of the data");
+    return BigInt(felts[i]);
+  };
+  const count = Number(word(at));
+  if (count > 64) throw new Error("ByteArray is implausibly long");
   const parts: Uint8Array[] = [];
-  for (let k = 0; k < count; k++) parts.push(feltToBytes(felts[at + 1 + k], 31));
-  const pendingLen = Number(BigInt(felts[at + 2 + count]));
+  for (let k = 0; k < count; k++) {
+    const w = word(at + 1 + k);
+    if (w >= WORD_LIMIT) throw new Error("ByteArray word is wider than 31 bytes");
+    parts.push(feltToBytes(felts[at + 1 + k], 31));
+  }
+  const pending = word(at + 1 + count);
+  const pendingLen = Number(word(at + 2 + count));
+  if (pendingLen > 30 || pending >= 1n << BigInt(8 * pendingLen)) {
+    throw new Error("ByteArray pending word does not match its length");
+  }
   if (pendingLen > 0) parts.push(feltToBytes(felts[at + 1 + count], pendingLen));
   const joined = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;

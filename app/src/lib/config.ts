@@ -11,6 +11,7 @@ export const RPC_URLS = [
 
 export const LAUNCHPAD = deployment.launchpad;
 export const MIGRATOR = deployment.migrator;
+export const TOKEN_CLASS = deployment.tokenClass;
 export const LAUNCHPAD_FROM_BLOCK = deployment.fromBlock;
 export const IS_DEPLOYED = BigInt(deployment.launchpad) !== 0n;
 

@@ -5,7 +5,7 @@ import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
 import { BPS, STRK } from "@/lib/config";
 import { afterBuy, afterSell, feeAt, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
 import { compact, fromUnits, percent, strk, toUnits } from "@/lib/format";
-import { readConfig, readCurve, type OnChainConfig } from "@/lib/rpc";
+import { readConfig, readCurve, readFeeBps, type OnChainConfig } from "@/lib/rpc";
 import { Graduation } from "./Graduation";
 import type { TokenRow } from "@/lib/types";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
@@ -26,6 +26,7 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
   const [config, setConfig] = useState<Pick<OnChainConfig, "feeBps" | "snipeWindow" | "snipeStartBps"> | null>(null);
   const [now, setNow] = useState(() => Date.now() / 1000);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     readConfig()
@@ -88,12 +89,20 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
   async function send() {
     if (!account || !address) return openPicker();
     if (!units) return;
+    setNotice(null);
     setBusy(true);
     try {
       // Quote again against the chain right before signing; the feed can lag a block.
-      const live = await readCurve(token.address);
+      // The fee comes from the chain too: the opening tax only ever falls from here,
+      // and this browser's clock may not match the block clock.
+      const [live, chainFee] = await Promise.all([readCurve(token.address), readFeeBps(token.address).catch(() => null)]);
+      if (live.phase !== 1) {
+        setNotice("This curve stopped trading a moment ago. Nothing was sent.");
+        onSettled();
+        return;
+      }
       const fresh: CurveState = live;
-      const fee = config ? feeAt(config, token.launchedAt, Date.now() / 1000) : baseFee;
+      const fee = chainFee ?? (config ? feeAt(config, token.launchedAt, Date.now() / 1000) : baseFee);
       let ok = false;
       if (side === "buy") {
         const fill = quoteBuy(fresh, units, fee);
@@ -268,6 +277,8 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
             {route === "private" && side === "buy" ? " Shield some STRK in the Vault first." : ""}
           </p>
         )}
+
+        {notice && <p className="warn">{notice}</p>}
 
         <button className="btn wide" onClick={send} disabled={address ? !canSubmit : false}>
           {!address ? "Connect a wallet" : busy ? "Working…" : side === "buy" ? `Buy $${token.symbol}` : `Sell $${token.symbol}`}
