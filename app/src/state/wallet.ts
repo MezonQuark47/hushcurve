@@ -25,18 +25,42 @@ type WalletState = {
   strk20Note: string | null;
   pickerOpen: boolean;
   connecting: boolean;
+  /** Name of the wallet whose approval window we are waiting on. */
+  connectingTo: string | null;
   error: string | null;
   switching: boolean;
   openPicker: () => void;
   closePicker: () => void;
-  connect: (wallet: StarknetWallet) => Promise<void>;
+  /** `silent` only picks the wallet back up if it already lets this site in; it never opens a window. */
+  connect: (wallet: StarknetWallet, silent?: boolean) => Promise<void>;
+  cancelConnect: () => void;
   disconnect: () => void;
   switchToSepolia: () => Promise<void>;
 };
 
 const LAST_WALLET = "hushcurve.wallet";
+const CONNECT_TIMEOUT_MS = 120_000;
 
 let stopListening: (() => void) | null = null;
+// Every connect attempt gets a number; an answer that arrives after the user cancelled
+// or started over belongs to an old attempt and is dropped.
+let attempt = 0;
+
+function within<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 export const useWallet = create<WalletState>((set, get) => ({
   wallet: null,
@@ -48,20 +72,41 @@ export const useWallet = create<WalletState>((set, get) => ({
   strk20Note: null,
   pickerOpen: false,
   connecting: false,
+  connectingTo: null,
   switching: false,
   error: null,
 
   openPicker: () => set({ pickerOpen: true, error: null }),
-  closePicker: () => set({ pickerOpen: false }),
+  closePicker: () => {
+    if (get().connecting) get().cancelConnect();
+    set({ pickerOpen: false });
+  },
 
-  connect: async (wallet) => {
-    set({ connecting: true, error: null });
+  cancelConnect: () => {
+    attempt++;
+    set({ connecting: false, connectingTo: null });
+  },
+
+  connect: async (wallet, silent = false) => {
+    const mine = ++attempt;
+    const stale = () => mine !== attempt;
+    set({ connecting: true, connectingTo: wallet.name, error: null });
     try {
-      const account = await WalletAccountV6.connect(provider(), wallet);
-      const accounts = await walletV6.requestAccounts(wallet);
+      if (silent) {
+        // On page load, only a wallet that still lets this site in is picked back up.
+        // Asking any other would pop its approval window at someone who only opened the page.
+        const permissions: string[] = await walletV6.getPermissions(wallet).catch(() => []);
+        if (stale() || !permissions.includes("accounts")) return;
+      }
+      const timeout = `${wallet.name} did not answer. Open it from the browser toolbar, unlock it and approve Hushcurve, then try again.`;
+      const account = await within(WalletAccountV6.connect(provider(), wallet, undefined, undefined, silent), CONNECT_TIMEOUT_MS, timeout);
+      if (stale()) return;
+      const accounts = await within(walletV6.requestAccounts(wallet, true), CONNECT_TIMEOUT_MS, timeout);
+      if (stale()) return;
       if (!Array.isArray(accounts) || accounts.length === 0) throw new Error("The wallet returned no account.");
       const address = validateAndParseAddress(accounts[0]);
       const chainId = String(await walletV6.requestChainId(wallet));
+      if (stale()) return;
       set({ wallet, account, address, chainId, pickerOpen: false });
       try {
         localStorage.setItem(LAST_WALLET, wallet.name);
@@ -76,9 +121,11 @@ export const useWallet = create<WalletState>((set, get) => ({
         stopListening = null;
       }
     } catch (err) {
-      set({ error: err instanceof Error ? err.message : String(err) });
+      if (stale() || silent) return;
+      const message = err instanceof Error ? err.message : String(err);
+      set({ error: /reject|denied|cancel|abort/i.test(message) ? "The connection was declined in the wallet." : message });
     } finally {
-      set({ connecting: false });
+      if (!stale()) set({ connecting: false, connectingTo: null });
     }
   },
 

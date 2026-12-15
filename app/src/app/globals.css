@@ -1660,6 +1660,26 @@ a {
   background: rgba(243, 213, 78, 0.3);
 }
 
+.picker-wait {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-left: 3px solid var(--marker);
+  background: rgba(243, 213, 78, 0.18);
+}
+
+.picker-wait p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.picker-wait .btn {
+  flex-shrink: 0;
+}
+
 .banner {
   background: var(--ink);
   color: var(--paper);

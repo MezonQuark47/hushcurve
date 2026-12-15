@@ -28,7 +28,7 @@ function useSilentReconnect() {
     const attempt = () => {
       const wallet = store.getWallets().find((w) => w.name === name);
       if (!wallet || useWallet.getState().account) return false;
-      void useWallet.getState().connect(wallet as unknown as StarknetWallet);
+      void useWallet.getState().connect(wallet as unknown as StarknetWallet, true);
       return true;
     };
     if (attempt()) return;

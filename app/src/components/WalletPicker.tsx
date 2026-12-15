@@ -9,7 +9,7 @@ import { useWallet, type StarknetWallet } from "@/state/wallet";
 const hidden = (name: string) => /metamask/i.test(name);
 
 export function WalletPicker() {
-  const { pickerOpen, closePicker, connect, connecting, error } = useWallet();
+  const { pickerOpen, closePicker, connect, connecting, connectingTo, cancelConnect, error } = useWallet();
   const [wallets, setWallets] = useState<WalletWithStarknetFeatures[]>([]);
 
   useEffect(() => {
@@ -32,7 +32,7 @@ export function WalletPicker() {
     .sort((a, b) => Number(isReady(b.name)) - Number(isReady(a.name)));
 
   return (
-    <div className="overlay" onClick={() => !connecting && closePicker()}>
+    <div className="overlay" onClick={closePicker}>
       <div className="picker" role="dialog" aria-modal="true" aria-label="Connect a wallet" onClick={(e) => e.stopPropagation()}>
         <h3>Connect a wallet</h3>
         <p>
@@ -55,6 +55,17 @@ export function WalletPicker() {
             </a>
           )}
         </div>
+        {connecting && connectingTo && (
+          <div className="picker-wait" role="status">
+            <p>
+              Approve Hushcurve in the {connectingTo} window. If none opened, click {connectingTo} in the browser toolbar:
+              the request waits there, and the wallet may need unlocking first.
+            </p>
+            <button className="btn small ghost" onClick={cancelConnect}>
+              Cancel
+            </button>
+          </div>
+        )}
         {error && <p className="warn" style={{ marginTop: 14 }}>{error}</p>}
       </div>
     </div>
