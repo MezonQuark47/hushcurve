@@ -7,7 +7,8 @@ Live on Starknet Sepolia at **[hushcurve.xyz](https://hushcurve.xyz)**.
 Price, size, volume and curve progress sit on the public tape like on any launchpad. Orders placed through the
 [STRK20 privacy pool](https://strk20.starknet.io) carry no wallet: the pool spends the buyer's notes, the launchpad
 prices the curve, and the tokens land in an open note only the buyer can spend. Creators can launch the same way, so
-there is no dev wallet to watch. When a curve sells out, its liquidity moves into an Ekubo pool and stays there.
+there is no dev wallet to watch. When a curve sells out, its liquidity moves into an Ekubo pool and stays there, and
+the token keeps trading from the same page, privately too.
 
 Built for the STRK20 Request for Startups, [RFP-06](https://strk20.starknet.io/rfp/private-pumpfun).
 
@@ -32,7 +33,8 @@ contracts/   Cairo 2.22 package (Scarb + Starknet Foundry)
   src/launchpad.cairo   one contract runs every curve and is the pool's privacy_invoke helper
   src/curve.cairo       constant-product pricing over virtual reserves
   src/migrator.cairo    Ekubo migrator, and the extension that keeps graduated pools closed until graduation
-  src/token.cairo       fixed-supply ERC20 deployed per launch
+  src/swap.cairo        PrivateSwap, the pool's helper for private trades after graduation
+  src/token.cairo       fixed-supply ERC20 deployed per launch, burnable by its holder
   src/mocks.cairo       MockPool reproduces the pool's withdraw → invoke → pull sequence for tests
   tests/                public and private paths, curve fuzzing, Ekubo on a Sepolia fork
   scripts/              Sepolia deploy, seed data, local CI
@@ -44,13 +46,27 @@ app/         Next.js 16 front end, starknet.js 10.8 WalletAccountV6
 1B supply per token. 800M are sold along `x · y = k` over virtual reserves (1.073B virtual tokens, 30 virtual STRK on
 Sepolia). Fee is 1% of the quote side.
 
-**Opening tax.** For the first 60 seconds after a launch the fee starts at 25% and falls linearly to 1%. A bot that buys
-in the first block pays for it; the creator's own opening buy, made in the launch transaction, pays the normal 1%.
+**Fees.** As on Pons, 70% of the fee goes to the token's creator and 30% to the platform: 0.7% and 0.3% of every
+trade. The split is a constant in the launchpad, so the owner cannot cut it. A public creator calls
+`claim_creator_fees` from their address. A private creator committed to the hash of a key at launch; a `Claim` pool
+action reveals that key, commits to the next one and pays into an open note, so the creator never appears on-chain.
+
+**Opening tax.** For the first 20 seconds after a launch the fee starts at 99% and falls linearly to 1%, and one order
+can take at most 5.5% of supply in that window (per order: a private launchpad cannot see wallets). The tax above 1%
+goes to the platform only, so a creator gains nothing by sniping their own launch. The creator's dev buy, made in the
+launch transaction, pays the normal 1% and stops at 5% of supply.
 
 **Graduation.** When the last curve token is bought, trading stops and anyone can call `graduate`. The 200M reserved
-tokens and the STRK raised go to the `EkuboMigrator`, which opens an Ekubo pool at the ratio of the deposit and puts
-everything into one full-range position. The migrator holds that position and has no way to withdraw it, so the
-liquidity is locked for good; trading fees from it go to a treasury fixed at deployment.
+tokens and the STRK that matches the curve's last price go to the `EkuboMigrator`, which opens an Ekubo pool at
+exactly that price and puts everything into one full-range position. The curve raises about 1.7% more than that; the
+difference is split 70/30 like a fee. The migrator holds the position and has no way to withdraw it, so the liquidity
+is locked for good. `collect_fees` (anyone may call it) sends 70% of the pool's STRK fees to the creator through the
+launchpad and 30% to a treasury fixed at deployment, and burns the token side.
+
+**After graduation.** The token page trades against that pool through Ekubo's router. Private orders go through
+`PrivateSwap`: the pool withdraws the input to it, it swaps on Ekubo and pays the output into an open note. It only
+serves pools whose extension is one of the migrators it was deployed with, refuses partial fills and keeps nothing
+between orders.
 
 The migrator is also the Ekubo extension of every pool it opens. Ekubo skips an extension's hooks when the extension
 itself is the caller, so its `before_initialize_pool` only runs for others, and refuses them: nobody can open a
@@ -63,12 +79,13 @@ The wallet sends three STRK20 actions in one transaction:
 
 1. `withdraw` STRK (or the token, when selling) from the user's notes to the launchpad
 2. `transfer` with amount `OPEN` to create the note the output lands in
-3. `invoke` the launchpad with a `PoolAction` (`Launch`, `Buy`, `Sell`)
+3. `invoke` the launchpad with a `PoolAction` (`Launch`, `Buy`, `Sell`, `Claim`)
 
 `privacy_invoke` checks the caller is the pool, confirms the input actually arrived by comparing balance against what
-it has accounted for, fills the order, approves the pool for the output and returns `Span<OpenNoteDeposit>`. If a buy
-sells out the curve, the wallet opens a second note for the change. A private launch opens its note on the token's
-address before the token exists; the address is deterministic (`token_address` view).
+it has accounted for, fills the order, approves the pool for the output and returns `Span<OpenNoteDeposit>`. A private
+buy that takes the last tokens on a curve is sized to cost exactly what they cost, so it never needs a second note for
+change. A private launch opens its note on the token's address before the token exists; the address is deterministic
+and the app computes it locally.
 
 ## Running it
 
@@ -108,13 +125,16 @@ Starknet Sepolia:
 
 | | |
 |---|---|
-| Launchpad | `0x01875b0cb08e994704a30bdde763bdbe96b5e8cdc8ad064d3276c03709fed74c` |
-| EkuboMigrator | `0x0541a600384b825aa8fa29a09444d7724b99e965d0c062ffd4256fb59511ea69` |
-| LaunchToken class | `0x037cdd0d50b1e2146ff49a642286c3350cf3a220caff09f5333106c2191d2777` |
+| Launchpad (v3) | `0x036ca93cc1f52a1970c40ddb8405464d690c7a9a9a62777e3f5e6044c37999a5` |
+| EkuboMigrator (v3) | `0x01df3691818a7315c3a2bcae889a7335a2a721a64356550d93c87adf6a254364` |
+| PrivateSwap | `0x06a9293f2921f1ff64cbae7f4324b921997d30fd8c521e0f7d88d74ee5f7fe74` |
+| LaunchToken class | `0x043e80ca7111f3592e7a3899b1f748ffd15fd0c2c229daccc98f29c2941023df` |
 | STRK20 pool | `0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91` |
-| Ekubo core / positions | `0x0444…3384` / `0x06a2…17e5` |
+| Ekubo core / positions / router | `0x0444…3384` / `0x06a2…17e5` / `0x0045…b763` |
 
-A curve taken all the way through: [$TIDE graduated](https://sepolia.voyager.online/tx/0x0461e0a9b2e96bb78835cbd6934b8b20324feef267c051c62bae3f1eeba101d9)
+The previous launchpad ([`deployments/sepolia-v2.json`](contracts/deployments/sepolia-v2.json)) stays live, and
+PrivateSwap serves its graduated pools too. A curve taken all the way through there:
+[$TIDE graduated](https://sepolia.voyager.online/tx/0x0461e0a9b2e96bb78835cbd6934b8b20324feef267c051c62bae3f1eeba101d9)
 into Ekubo position #11482.
 
 Private orders through the live Sepolia pool, placed from Ready against the first deployment

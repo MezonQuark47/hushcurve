@@ -35,12 +35,15 @@ because STRK20 lets an ordinary contract act on private balances.
 **Raise details:** N/A, no external funding, no revenue yet.
 
 **What already works on Sepolia:**
-- Launchpad 0x01875b0cb08e994704a30bdde763bdbe96b5e8cdc8ad064d3276c03709fed74c with its Ekubo migrator
-  0x0541a600384b825aa8fa29a09444d7724b99e965d0c062ffd4256fb59511ea69
-- A curve taken from launch to a locked Ekubo pool (position #11482):
+- Launchpad v3 0x036ca93cc1f52a1970c40ddb8405464d690c7a9a9a62777e3f5e6044c37999a5 with its Ekubo migrator
+  0x01df3691818a7315c3a2bcae889a7335a2a721a64356550d93c87adf6a254364
+- PrivateSwap 0x06a9293f2921f1ff64cbae7f4324b921997d30fd8c521e0f7d88d74ee5f7fe74: private trading of graduated tokens,
+  swapping against their Ekubo pools from shielded notes
+- Creator fees: 70% of the 1% trading fee and of the graduated pool's fees, claimable privately into a note
+- A curve taken from launch to a locked Ekubo pool on the previous launchpad (position #11482):
   0x0461e0a9b2e96bb78835cbd6934b8b20324feef267c051c62bae3f1eeba101d9
-- Opening tax against sniping (25% falling to 1% over the first minute), image uploads to IPFS served through our own
-  proxy, a live stats page, CI with fuzz tests
+- Anti-snipe (99% falling to 1% over 20 seconds, 5.5% cap per order), a 5% dev-buy cap, image uploads to IPFS served
+  through our own proxy, a live stats page, CI with fuzz tests and Ekubo fork tests
 
 **Private orders through the live STRK20 pool, from Ready** (first deployment, 0x01d10f…59d5):
 - Private launch, creator withheld: 0x075930769d0ac3cc39cea742e64a1e07993b31a9f0f1416ab5a461f360d21826
@@ -73,8 +76,10 @@ because STRK20 lets an ordinary contract act on private balances.
 - Exact change handling: a buy that sells out the curve returns the unused STRK into a second private note, which keeps
   the pool's "every open note gets filled" rule intact.
 - A public "held unseen" metric per token: the share of circulating supply sitting inside the pool.
-- Graduation into a locked full-range Ekubo position, with the migrator acting as the pool's extension so nobody can open
-  the pool early and skim the deposit.
+- Graduation into a locked full-range Ekubo position opened at the curve's last price, with the migrator acting as the
+  pool's extension so nobody can open the pool early and skim the deposit.
+- Private trading after graduation through our own STRK20 helper, so a token never has to leave the pool to trade.
+- Creator fees that keep private creators private: each claim reveals a one-time key and commits to the next.
 - An opening tax that makes first-block sniping expensive without needing anyone's identity, which a private launchpad
   cannot check anyway.
 - Open-source contracts with a mock pool that reproduces the withdraw → invoke → pull sequence, usable by any team
@@ -97,9 +102,9 @@ because STRK20 lets an ordinary contract act on private balances.
 
 ## Business & financials
 
-**Business model:** 1% fee on the quote side of every curve trade, the opening tax paid by snipers, and the trading fees
-of every graduated Ekubo position (sent to the treasury; the liquidity itself stays locked). A share goes back to
-creators in Milestone 2.
+**Business model:** 1% fee on the quote side of every curve trade, split as on Pons: 0.7% to the token's creator, 0.3%
+to the platform. The opening tax paid by snipers goes to the platform. Graduated Ekubo positions keep earning their
+1% pool fee, split the same way on the STRK side; the liquidity itself stays locked.
 
 **Project cost components:** development, security review, RPC and indexer hosting, community and launch campaigns.
 
@@ -119,9 +124,9 @@ budgeted in Milestone 1.
 
 **Milestone 2 — Fair openings and creators (10,000 USD, ~2 months later)**
 - Sealed-bid opening round for new launches, settled from shielded notes (the RFP-08 primitive applied to launches)
-- Creator fee share, claimable privately into a note
 - Launch fee and copycat-name protection on the board
-- Private trading of graduated tokens through the AVNU private swap helper, from the token page
+- USDC as the quote asset on mainnet, with graduation sized in dollars rather than STRK
+- Routing graduated tokens through AVNU's private swap helper where it adds depth beyond the token's own pool
 
 **Milestone 3 — Traction (10,000 USD, ~2 months later)**
 - Mainnet launch campaign with Starknet communities and creators

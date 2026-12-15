@@ -16,8 +16,10 @@ reproduce it.
 | Creator identity | A private launch records the creator as zero, and the creator's allocation lands in an encrypted note. |
 | Curve integrity | Buys and sells follow `x · y = k` over virtual reserves. Rounding always favours the reserves. A sell can never pay out more than the curve has taken in. |
 | Pool funds | `privacy_invoke` only runs when the caller is the pool and only spends what the pool actually sent: the contract compares its balance against what it has already accounted for. |
-| Graduated liquidity | When a curve sells out, the reserved tokens and the raised STRK go into a full-range Ekubo position held by the migrator, which has no way to withdraw it. |
+| Creator fees | 70% of the 1% trading fee, and of the graduated pool's STRK fees, belongs to the token's creator. The share is a constant in the contract. Only the creator's address (public launch) or the holder of the committed key (private launch) can claim it. |
+| Graduated liquidity | When a curve sells out, the reserved tokens and the STRK matching the curve's last price go into a full-range Ekubo position held by the migrator, which has no way to withdraw it. |
 | Pool opening | The migrator is the Ekubo extension of every pool it creates and refuses `initialize_pool` from anyone else, so a pool cannot be opened early at a bad price and skimmed at graduation. |
+| Private trading after graduation | `PrivateSwap` only runs for the pool, only for pools whose extension is one of the migrators fixed at its deployment, swaps exactly what the pool sent (a partial fill reverts) and keeps nothing between orders. It has no owner. |
 
 ## What it does not promise
 
@@ -25,8 +27,9 @@ reproduce it.
   distinctive deposit can be linked by timing.
 - **Shielding and withdrawing are public.** The depositing address and amount are visible when STRK enters the pool,
   and the destination and amount are visible on the way out.
-- **Sniping is priced, not prevented.** The opening tax makes the first minute expensive; it does not stop a bot from
-  buying.
+- **Sniping is priced, not prevented.** The opening tax (99% falling to 1% over 20 seconds) and the 5.5% cap per order
+  make the first seconds expensive; they do not stop a bot from buying, and a bot can split an order (paying the fee on
+  each part).
 - **The wallet sees your notes.** Your wallet (and, for Ready and Xverse, its servers) holds the viewing key and builds
   proofs. Hushcurve never receives it.
 
@@ -37,14 +40,15 @@ The launchpad has an owner. Everything the owner can change is capped and emits 
 | Owner can | Bounds |
 |---|---|
 | Change the trading fee | at most 3% |
-| Change the opening tax | at most 50%, over at most one hour |
+| Change the opening tax | at most 99%, over at most one hour |
 | Change the virtual liquidity of future curves | existing curves are never touched |
 | Set the migrator | **once**; after that it is locked |
-| Withdraw accrued protocol fees | fees only, never curve reserves |
+| Withdraw accrued protocol fees | the platform's 30% only, never curve reserves or creator fees |
 
-The owner cannot move curve reserves, cannot touch graduated liquidity, cannot pause trading and cannot upgrade the
-contracts. The migrator has no owner at all; its treasury address, which receives Ekubo trading fees, is fixed at
-deployment.
+The owner cannot move curve reserves or creator fees, cannot change the creator share, cannot touch graduated
+liquidity, cannot pause trading and cannot upgrade the contracts. Ownership moves in two steps (the new owner has to
+accept). The migrator and PrivateSwap have no owner at all; the migrator's treasury address, which receives the
+platform's share of Ekubo trading fees, is fixed at deployment.
 
 ## Known limitations
 
@@ -54,8 +58,12 @@ deployment.
   can be used by the next private order. Do not send funds to the contract directly.
 - **Unlimited launches.** Launching is free, so names can be copied and the board can be spammed.
 - **No pause and no upgrade path.** A bug means a redeploy. The pool address is fixed at deployment.
-- **Opening tax and the clock.** The tax follows the block timestamp, which the sequencer sets. The app widens slippage
-  during the first minute for this reason.
+- **Opening tax and the clock.** The tax follows the block timestamp, which the sequencer sets. The app reads the current
+  fee from the chain before signing and widens slippage during the opening window.
+- **Creator keys.** A private claim reveals its key in the transaction. The key is spent by that claim and the next
+  claim needs the next key, but a pending claim could be copied by whoever sees it before it is included; Starknet's
+  sequencer does not publish its mempool today. The key's seed lives in the creator's browser and in the file they
+  download; losing both loses the fees for good.
 
 ## Front end
 
