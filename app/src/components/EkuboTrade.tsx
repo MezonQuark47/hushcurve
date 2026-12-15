@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BPS, RELAYER_FEE, STRK } from "@/lib/config";
+import { BPS, ONE, RELAYER_FEE, STRK } from "@/lib/config";
 import { poolKey, quoteSwap, swapCalls, type PoolKey } from "@/lib/ekubo";
 import { compact, fromUnits, strk, toUnits } from "@/lib/format";
 import { privateSwap } from "@/lib/swap";
@@ -10,8 +10,8 @@ import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { submit } from "@/state/jobs";
 import { useWallet } from "@/state/wallet";
 import { Graduation } from "./Graduation";
+import { SlippagePicker, useSlippage } from "./Slippage";
 
-const SLIPPAGE_BPS = 200n;
 const BUY_CHIPS = ["1", "5", "10", "25"];
 const SELL_CHIPS = [25n, 50n, 100n];
 
@@ -29,6 +29,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
   const [quote, setQuote] = useState<{ request: string; out: bigint } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const slippage = useSlippage((s) => s.bps);
 
   const walletStrk = usePublicBalance(STRK);
   const walletToken = usePublicBalance(token.address);
@@ -81,7 +82,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
     shielded.ready &&
     !overBalance &&
     (side === "buy" ? (units ?? 0n) + RELAYER_FEE > shieldedStrk : shieldedStrk < RELAYER_FEE);
-  const minOut = out !== null ? (out * (BPS - SLIPPAGE_BPS)) / BPS : null;
+  const minOut = out !== null ? (out * (BPS - slippage)) / BPS : null;
   const poolFee = key ? Math.round((Number(BigInt(key[2])) / 2 ** 128) * 10_000) / 100 : null;
   const canSubmit = out !== null && out > 0n && !busy && !overBalance && !relayerShort;
   const outUnit = side === "buy" ? `$${token.symbol}` : "STRK";
@@ -96,7 +97,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
     try {
       // Priced again at the latest block right before signing.
       const fresh = await quoteSwap(key, tokenIn, units);
-      const min = (fresh * (BPS - SLIPPAGE_BPS)) / BPS;
+      const min = (fresh * (BPS - slippage)) / BPS;
       const label = `${side === "buy" ? "Buy" : "Sell"} $${token.symbol} on Ekubo`;
       const ok =
         route === "private"
@@ -117,6 +118,12 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
     } finally {
       setBusy(false);
     }
+  }
+
+  function setMax() {
+    const reserve = route === "private" ? RELAYER_FEE : ONE;
+    const total = route === "private" ? shieldedStrk : walletStrk.balance;
+    setAmount(fromUnits(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
   }
 
   function chipValue(pct: bigint) {
@@ -152,7 +159,11 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
               <button key={c} onClick={() => setAmount(c)}>
                 {c} STRK
               </button>
-            ))
+            )).concat(
+              <button key="max" onClick={setMax} disabled={!address}>
+                Max
+              </button>,
+            )
           : SELL_CHIPS.map((p) => (
               <button key={String(p)} onClick={() => chipValue(p)} disabled={available === 0n}>
                 {String(p)}%
@@ -178,6 +189,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
           <span>A normal Ekubo swap from your wallet. Your address is visible.</span>
         </label>
       </div>
+      <SlippagePicker />
       {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shieldedStrk === 0n)) && (
         <p className="disclosure">
           Private trades use STRK shielded in Ready.{" "}

@@ -2,18 +2,18 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
-import { BPS, MAX_EARLY_BUY, RELAYER_FEE, STRK } from "@/lib/config";
+import { BPS, MAX_EARLY_BUY, ONE, RELAYER_FEE, STRK } from "@/lib/config";
 import { afterBuy, afterSell, feeAt, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
 import { compact, fromUnits, percent, strk, toUnits } from "@/lib/format";
 import { readConfig, readCurve, readFeeBps, type OnChainConfig } from "@/lib/rpc";
 import { EkuboTrade } from "./EkuboTrade";
 import { Graduation } from "./Graduation";
+import { SlippagePicker, useSlippage } from "./Slippage";
 import type { TokenRow } from "@/lib/types";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { submit } from "@/state/jobs";
 import { useWallet } from "@/state/wallet";
 
-const SLIPPAGE_BPS = 200n;
 // The opening tax falls every second and the block clock is not ours, so leave more room.
 const OPENING_SLIPPAGE_BPS = 500n;
 const BUY_CHIPS = ["1", "5", "10", "25"];
@@ -51,7 +51,8 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
 
   const baseFee = config?.feeBps ?? 100n;
   const feeBps = config ? feeAt(config, token.launchedAt, now) : baseFee;
-  const slippage = inOpening ? OPENING_SLIPPAGE_BPS : SLIPPAGE_BPS;
+  const chosen = useSlippage((s) => s.bps);
+  const slippage = inOpening && chosen < OPENING_SLIPPAGE_BPS ? OPENING_SLIPPAGE_BPS : chosen;
 
   useEffect(() => {
     if (strk20 === false) setRoute("public");
@@ -190,6 +191,13 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
     }
   }
 
+  /** Everything spendable: the relayer's fee stays in the pool, a little gas stays in the wallet. */
+  function setMax() {
+    const reserve = route === "private" ? RELAYER_FEE : ONE;
+    const total = route === "private" ? shielded.get(STRK) : walletStrk.balance;
+    setAmount(fromUnits(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
+  }
+
   function chipValue(pct: bigint) {
     const v = (available * pct) / 100n;
     setAmount(fromUnits(v, 18).replace(/,/g, ""));
@@ -238,7 +246,11 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
                 <button key={c} onClick={() => setAmount(c)} disabled={!trading}>
                   {c} STRK
                 </button>
-              ))
+              )).concat(
+                <button key="max" onClick={setMax} disabled={!trading || !address}>
+                  Max
+                </button>,
+              )
             : SELL_CHIPS.map((p) => (
                 <button key={String(p)} onClick={() => chipValue(p)} disabled={!trading || available === 0n}>
                   {String(p)}%
@@ -264,6 +276,7 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
             <span>A normal transaction from your wallet. Your address is visible.</span>
           </label>
         </div>
+        <SlippagePicker floor={inOpening ? OPENING_SLIPPAGE_BPS : undefined} />
         {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(STRK) === 0n)) && (
           <p className="disclosure">
             Private trades use STRK shielded in Ready.{" "}

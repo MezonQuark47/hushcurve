@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Board } from "@/components/Board";
+import { Spotlight } from "@/components/Spotlight";
 import { useFeedContext } from "@/components/FeedProvider";
 import { Party, Redacted } from "@/components/Redacted";
 import { spotPrice } from "@/lib/curve";
@@ -59,13 +60,15 @@ export default function FloorPage() {
         <Figure label="Volume" value={strk(volume, 0)} unit="STRK" />
       </section>
 
+      <Spotlight tokens={tokens} />
+
       {error && !feed ? (
         <div className="empty">
           <h3>Can&apos;t reach Starknet right now.</h3>
           <p>{error}</p>
         </div>
       ) : (
-        <Board tokens={tokens} now={now} />
+        <Board tokens={tokens} now={now} loading={!feed} />
       )}
     </>
   );

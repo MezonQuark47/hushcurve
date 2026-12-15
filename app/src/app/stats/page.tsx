@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { hiddenShare } from "@/components/Board";
+import { hiddenShare } from "@/lib/curve";
 import { useFeedContext } from "@/components/FeedProvider";
 import { Sigil } from "@/components/Sigil";
 import { CURVE_SUPPLY } from "@/lib/config";

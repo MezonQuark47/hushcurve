@@ -28,6 +28,7 @@ export default function LaunchPage() {
   const [config, setConfig] = useState<OnChainConfig | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [localPreview, setLocalPreview] = useState<string | null>(null);
 
@@ -166,10 +167,33 @@ export default function LaunchPage() {
           </label>
           <div className="field full">
             <span className="kicker">Image (optional)</span>
-            <div className="upload-row">
-              <label className={uploading ? "btn small ghost busy" : "btn small ghost"}>
-                {uploading ? "Pinning…" : image ? "Replace image" : "Upload an image"}
-                <input
+            <label
+              className={`dropzone${dragging ? " over" : ""}${uploading ? " busy" : ""}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                const file = e.dataTransfer.files?.[0];
+                if (file && !uploading) void upload(file);
+              }}
+            >
+              {localPreview ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={localPreview} alt="" />
+              ) : (
+                <span className="dropzone-mark" aria-hidden="true">
+                  +
+                </span>
+              )}
+              <span>
+                <b>{uploading ? "Pinning to IPFS…" : image ? "Replace the image" : "Drop an image here, or click to choose"}</b>
+                <small>PNG, JPEG, GIF or WebP, up to 1 MB. Location and camera data are stripped before pinning.</small>
+              </span>
+              <input
                   type="file"
                   accept="image/png,image/jpeg,image/gif,image/webp"
                   hidden
@@ -180,17 +204,17 @@ export default function LaunchPage() {
                     if (file) void upload(file);
                   }}
                 />
-              </label>
-              <input
-                className="input"
-                value={image}
-                placeholder="or paste an ipfs:// link"
-                onChange={(e) => {
-                  setImage(e.target.value.trim());
-                  setLocalPreview(null);
-                }}
-              />
-            </div>
+            </label>
+            <input
+              className="input"
+              value={image}
+              placeholder="or paste an ipfs:// link"
+              onChange={(e) => {
+                setImage(e.target.value.trim());
+                setLocalPreview(null);
+              }}
+              style={{ marginTop: 10 }}
+            />
             {uploadNote && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{uploadNote}</p>}
           </div>
           <label className="field">

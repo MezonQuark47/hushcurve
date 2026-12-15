@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
-import { hiddenShare } from "@/components/Board";
+import { hiddenShare } from "@/lib/curve";
+import { CopyButton } from "@/components/CopyButton";
 import { CreatorFees } from "@/components/CreatorFees";
 import { useFeedContext } from "@/components/FeedProvider";
 import { PriceChart } from "@/components/PriceChart";
@@ -14,6 +15,8 @@ import { useTokenDetail } from "@/hooks/data";
 import { EXPLORER } from "@/lib/config";
 import { liveMarketCap, livePrice, progress, quoteToComplete } from "@/lib/curve";
 import { compact, date, percent, price, shortAddress, strk } from "@/lib/format";
+
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://hushcurve.xyz";
 
 export default function TokenPage({ params }: { params: Promise<{ address: string }> }) {
   const { address } = use(params);
@@ -38,10 +41,23 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
     );
   }
 
+  if (!data && !error) {
+    return (
+      <div className="skeleton-page" aria-busy="true" aria-label="Loading the token">
+        <div className="skeleton sk-head" />
+        <div className="skeleton sk-strip" />
+        <div className="dossier">
+          <div className="skeleton sk-chart" />
+          <div className="skeleton sk-slip" />
+        </div>
+      </div>
+    );
+  }
+
   if (!data) {
     return (
       <div className="empty">
-        <h3>{error ? "Token not found." : "Loading…"}</h3>
+        <h3>Token not found.</h3>
         {error && <p>{error}</p>}
         <Link className="link" href="/">
           Back to tokens
@@ -77,9 +93,13 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
           <span className="kicker">${token.symbol}</span>
           <h1>{token.name}</h1>
           <div className="meta">
-            <a href={`${EXPLORER}/contract/${token.address}`} target="_blank" rel="noreferrer">
-              {shortAddress(token.address)}
-            </a>
+            <span className="ca">
+              <a href={`${EXPLORER}/contract/${token.address}`} target="_blank" rel="noreferrer">
+                {shortAddress(token.address)}
+              </a>
+              <CopyButton value={token.address} label="Copy CA" />
+              <CopyButton value={`${SITE}/t/${token.address}`} label="Copy link" />
+            </span>
             <span>Launched {date(token.launchedAt)}</span>
             <span>
               Creator <Party address={token.creator} chars={10} />
@@ -96,7 +116,12 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
         <div>
           <span className="kicker">Price</span>
           <strong>{price(livePrice(token))}</strong>
-          <span className="sub">{graduated ? "STRK per token, on Ekubo" : "STRK per token"}</span>
+          <span className="sub">
+            {graduated ? "STRK, on Ekubo" : "STRK per token"} ·{" "}
+            <span className={token.change24h >= 0 ? "buy" : "sell"}>
+              {token.change24h >= 0 ? "▲" : "▼"} {percent(Math.abs(token.change24h), 1)} 24h
+            </span>
+          </span>
         </div>
         <div>
           <span className="kicker">Market cap</span>
@@ -118,6 +143,28 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
           <strong>{token.trades}</strong>
           <span className="sub">{token.trades ? `${percent(token.privateTrades / token.trades, 0)} private` : "none yet"}</span>
         </div>
+      </section>
+
+      <section className="curve-band" aria-label="Bonding curve progress">
+        <div className={token.phase === "trading" ? "meter thick" : "meter thick done"}>
+          <i style={{ width: `${p * 100}%` }} />
+        </div>
+        <p>
+          {token.phase === "trading" ? (
+            <>
+              <b>{percent(p, 1)} of the curve sold.</b> {compact(BigInt(token.tokensLeft))} tokens are left; {strk(toGo)} STRK more
+              sells them out, and the curve&apos;s liquidity then moves into a locked Ekubo pool.
+            </>
+          ) : token.phase === "complete" ? (
+            <>
+              <b>The curve sold out.</b> Anyone can now graduate it into a locked Ekubo pool from the order slip.
+            </>
+          ) : (
+            <>
+              <b>Graduated.</b> The curve sold out and its liquidity sits in a locked Ekubo pool; trading carries on there.
+            </>
+          )}
+        </p>
       </section>
 
       <section className="dossier">

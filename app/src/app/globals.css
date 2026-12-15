@@ -905,8 +905,7 @@ a {
   position: relative;
   border-top: 1px solid var(--ink);
   border-bottom: 1px solid var(--ink);
-  height: 300px;
-  margin-bottom: 40px;
+  height: 340px;
   user-select: none;
 }
 
@@ -1040,6 +1039,7 @@ a {
 }
 
 .chips button {
+  white-space: nowrap;
   font-family: var(--mono);
   font-size: 11px;
   border: 1px solid var(--rule);
@@ -1763,6 +1763,581 @@ a {
   animation-delay: 0.24s;
 }
 
+/* ---------- board: search, filters, cards ---------- */
+
+.board-head {
+  flex-wrap: wrap;
+}
+
+.board-tools {
+  display: flex;
+  align-items: flex-end;
+  gap: 18px;
+}
+
+.search {
+  display: grid;
+  gap: 4px;
+  min-width: 300px;
+}
+
+.search input {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--paper-hi);
+  border: 1px solid var(--ink);
+  padding: 9px 12px;
+  outline: none;
+  transition: box-shadow 0.15s var(--ease);
+}
+
+.search input:focus {
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.search input::placeholder {
+  color: var(--ink-3);
+}
+
+.filter-tabs {
+  flex-wrap: wrap;
+  padding: 14px 0 22px;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 30px 24px;
+  padding-top: 14px;
+}
+
+/* An index card with a file tab on top. */
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper-hi);
+  border: 1px solid var(--ink);
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: -11px;
+  left: -1px;
+  width: 92px;
+  height: 11px;
+  background: var(--paper-hi);
+  border: 1px solid var(--ink);
+  border-bottom: none;
+  clip-path: polygon(0 0, 86% 0, 100% 100%, 0 100%);
+}
+
+.card:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 18px 14px;
+  text-decoration: none;
+  color: inherit;
+}
+
+.card-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+
+.card-title {
+  display: grid;
+  min-width: 0;
+}
+
+.card-title .name {
+  font-family: var(--serif);
+  font-size: 24px;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-title .ticker {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-3);
+  margin-top: 3px;
+}
+
+.card-serial {
+  align-self: start;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink-3);
+}
+
+.card-cap {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  border-top: 1px dashed var(--rule);
+  padding-top: 12px;
+}
+
+.card-cap strong,
+.spotlight-stats strong {
+  display: block;
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  margin-top: 3px;
+}
+
+.card-cap small,
+.spotlight-stats small {
+  font-size: 11px;
+  color: var(--ink-3);
+  letter-spacing: 0;
+}
+
+.change {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border: 1px solid currentColor;
+}
+
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 22px;
+}
+
+.tag {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+  border: 1px solid var(--rule);
+  padding: 3px 7px;
+}
+
+/* Black bar with paper text: the same redaction the rest of the site uses. */
+.tag.withheld {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper-hi);
+}
+
+.tag.graduated {
+  color: var(--buy);
+  border-color: var(--buy);
+}
+
+.card-foot {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.card-ca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 18px;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.copy {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink);
+  background: transparent;
+  border: 1px solid var(--ink);
+  padding: 3px 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.copy:hover {
+  background: var(--marker);
+}
+
+.copy.copied {
+  background: var(--ink);
+  color: var(--paper-hi);
+}
+
+/* A fresh trade: a highlighter swipe across the card and a short shiver. */
+.card.hit {
+  animation: shiver 0.5s var(--ease);
+}
+
+.card.hit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 0%, rgba(243, 213, 78, 0.55) 35%, rgba(243, 213, 78, 0.55) 65%, transparent 100%);
+  animation: swipe 1.4s var(--ease) both;
+  mix-blend-mode: multiply;
+}
+
+@keyframes shiver {
+  20% {
+    transform: translate(-2px, 1px) rotate(-0.6deg);
+  }
+  45% {
+    transform: translate(2px, -1px) rotate(0.5deg);
+  }
+  70% {
+    transform: translate(-1px, 0) rotate(-0.2deg);
+  }
+}
+
+@keyframes swipe {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  40% {
+    clip-path: inset(0 0 0 0);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    opacity: 0;
+  }
+}
+
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: var(--paper-deep);
+  border-color: var(--rule);
+}
+
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(246, 243, 236, 0.7), transparent);
+  animation: shimmer 1.4s infinite;
+}
+
+.card.skeleton {
+  min-height: 268px;
+}
+
+.card.skeleton::before {
+  background: var(--paper-deep);
+  border-color: var(--rule);
+}
+
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.skeleton-page {
+  padding-top: 40px;
+}
+
+.sk-head {
+  height: 120px;
+  margin-bottom: 18px;
+}
+
+.sk-strip {
+  height: 74px;
+}
+
+.sk-chart {
+  height: 380px;
+}
+
+.sk-slip {
+  height: 520px;
+}
+
+/* ---------- spotlight: the curve closest to graduating ---------- */
+
+.spotlight {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  margin-top: 52px;
+  border: 1px solid var(--ink);
+  background: var(--paper-hi);
+  box-shadow: 8px 8px 0 -1px var(--paper), 8px 8px 0 0 var(--ink);
+}
+
+.spotlight-stamp {
+  position: absolute;
+  top: -16px;
+  right: 26px;
+  background: var(--paper);
+  transform: rotate(3deg);
+}
+
+.spotlight-face {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 28px 28px 26px;
+  text-decoration: none;
+  color: inherit;
+  border-right: 1px solid var(--ink);
+  background: repeating-linear-gradient(-45deg, transparent 0 7px, rgba(196, 189, 171, 0.35) 7px 8px);
+}
+
+.spotlight-face h3 {
+  margin: 4px 0 2px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 44px;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+
+.spotlight-face .ticker {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.spotlight-creator {
+  margin: 12px 0 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.spotlight-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 20px 28px;
+  padding: 26px 28px;
+}
+
+.spotlight-meter {
+  grid-column: 1 / 3;
+}
+
+.spotlight-stats .btn {
+  grid-row: 1 / 3;
+  grid-column: 3;
+}
+
+.meter.thick {
+  height: 12px;
+  background: repeating-linear-gradient(90deg, var(--rule-soft) 0 10px, var(--paper-deep) 10px 11px);
+}
+
+/* ---------- token page additions ---------- */
+
+.file-head .meta .ca {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.curve-band {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  align-items: center;
+  gap: 24px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--ink);
+}
+
+.curve-band p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.curve-band b {
+  color: var(--ink);
+}
+
+.chart-wrap {
+  margin-bottom: 40px;
+}
+
+.chart-tools {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.chart .candle line {
+  stroke-width: 1.2;
+}
+
+.chart .candle.up line,
+.chart .candle.up rect:not(.vol) {
+  stroke: var(--buy);
+  fill: var(--buy);
+}
+
+.chart .candle.down line,
+.chart .candle.down rect:not(.vol) {
+  stroke: var(--sell);
+  fill: var(--sell);
+}
+
+.chart .candle .vol {
+  opacity: 0.28;
+  stroke: none;
+}
+
+.chart .candle.up .vol {
+  fill: var(--buy);
+}
+
+.chart .candle.down .vol {
+  fill: var(--sell);
+}
+
+.chart .candle.on rect:not(.vol) {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.chart .vol-rule {
+  stroke: var(--rule);
+  stroke-dasharray: 1 3;
+}
+
+.chart .now-line line {
+  stroke: var(--ink);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.chart .now-line rect {
+  fill: var(--ink);
+}
+
+.chart .now-line text {
+  font-family: var(--mono);
+  font-size: 10px;
+  fill: var(--paper-hi);
+}
+
+.chart-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---------- slip additions ---------- */
+
+.slippage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 14px 0 4px;
+}
+
+.slippage .chips {
+  margin: 0;
+}
+
+.chips button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper-hi);
+}
+
+.slippage-note {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--sell);
+}
+
+/* ---------- launch: drop zone ---------- */
+
+.dropzone {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1.5px dashed var(--ink-3);
+  background: var(--paper-hi);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.dropzone:hover,
+.dropzone.over {
+  border-color: var(--ink);
+  background: rgba(243, 213, 78, 0.22);
+}
+
+.dropzone.busy {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.dropzone img,
+.dropzone-mark {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.dropzone-mark {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--ink);
+  font-family: var(--serif);
+  font-size: 34px;
+  line-height: 1;
+}
+
+.dropzone b {
+  display: block;
+  font-size: 14px;
+}
+
+.dropzone small {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -1772,7 +2347,8 @@ a {
 
 @media (prefers-reduced-motion: reduce) {
   *,
-  *::before {
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
   }
