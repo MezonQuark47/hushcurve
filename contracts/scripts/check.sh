@@ -5,4 +5,4 @@ export PATH="$HOME/.local/bin:$PATH"
 cd "$(dirname "$(readlink -f "$0")")/.."
 scarb fmt --check
 scarb build
-snforge test --skip test_ekubo_fork
+snforge test --skip _fork

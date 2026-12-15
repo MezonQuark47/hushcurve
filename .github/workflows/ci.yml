@@ -22,7 +22,7 @@ jobs:
       - run: scarb fmt --check
       - run: scarb build
       # The Ekubo tests fork Sepolia over a public RPC; they run locally, not on every push.
-      - run: snforge test --skip test_ekubo_fork
+      - run: snforge test --skip _fork
 
   app:
     runs-on: ubuntu-latest
