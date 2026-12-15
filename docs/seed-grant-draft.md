@@ -40,21 +40,22 @@ because STRK20 lets an ordinary contract act on private balances.
 - PrivateSwap 0x05fceed49562fd10b234dc71beccaba613157749cc9e49764214087a8e95a8c8: private trading of graduated tokens,
   swapping against their Ekubo pools from shielded notes
 - Creator fees: 70% of the 1% trading fee and of the graduated pool's fees, claimable privately into a note
-- A curve taken from launch to a locked Ekubo pool opened at the curve's last price (position #11488):
-  0x051bfbf39df133710e0ef3c1d2b7b01782623e14ab9d6e6262e9e3ee94ea9a9f
+- A curve taken from launch to a locked Ekubo pool holding everything it raised (position #11490):
+  0x0218827b3518f9454086f100207e304eb9746029750712d5baef427c770b67f5
 - The pool's fees collected and split, 70% of the STRK side to the creator and the token side burned:
-  0x06ccb09c55700eab15a5a3ae4ec77af77bd37387c53ac9524721156adb1ecec1
+  0x063c9c324a3e5a039616a4a27db3e736db8940a4e4e3cf639a10c1a6701eb811
 - Anti-snipe (99% falling to 1% over 20 seconds, 5.5% cap per order), a 5% dev-buy cap, image uploads to IPFS served
   through our own proxy, a live stats page, CI with fuzz tests and Ekubo fork tests
 
 **Private orders through the live STRK20 pool, from Ready, on the current launchpad:**
-- Private launch, creator withheld ($HPRB): 0x06a40b297aef0e22fe1a537b9452732cb87b1dd9a02a90a1e7fea7731dfeaec1
-- Private buy ($QFOX): 0x04f0cafa64f81da09b95fa3c3cec40534b74c92fc120977d34a4706e7f475e6c
-- Private sell ($QFOX): 0x04ecb43b898b7523f876f6664d8ce35939ea96964cf59f01e9e26045dae3b980
-- Private buy of a graduated token through PrivateSwap and Ekubo ($TIDE): 0x019dc11dc139d8afb732a5ba37e25497c8851f7a4777caf1d29264a2eff492e1
-- Private creator-fee claim into a note ($HPRB): 0x00efd97bf19151869852bc6a5676c2413cd7b2eda209d9d0232dad8984cf6df2
+- Private launch with a dev buy into a note, creator withheld ($GOJO): 0x0579807ebea85a2f1cfd4b042a19762a7e8c67d75933db218ee669021724dc7c
+- Private buy ($QFOX): 0x07e090f3e83da8d4a96e92353c268c5f35870a22fa8ff794269055119d7c8be8
+- Private buy ($GOJO): 0x01b8676eec814b65cccb8dea79278ccb02f47ee3f3a755737bc1bbd1a0370283
+- Private sell ($GOJO): 0x057fdf6e0e187853d46147ee5679dc31520b826636b41373b03df933afd860b4
+- Private buy of a graduated token through PrivateSwap and Ekubo ($TIDE): 0x054e3bc615c497bc457e0d5a8beb0ea86a311fe5f84eecc1da724587eefaa198
+- Private creator-fee claim into a note ($GOJO): 0x04435e8f741508b76ac8f45e5dd1f1c473bae037a253896c912334b2f7ad0904
 - In each, the sender is a shared pool relayer and the trader's address appears nowhere in the transaction: not in
-  the sender, the calldata, the signature or any of the 19 to 28 events. The same flow also ran on the first two
+  the sender, the calldata, the signature or any of the 19 to 28 events. The same flow also ran on the three earlier
   deployments (for example 0x075930769d0ac3cc39cea742e64a1e07993b31a9f0f1416ab5a461f360d21826).
 
 ## Technical
