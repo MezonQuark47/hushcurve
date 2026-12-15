@@ -2,7 +2,7 @@
 // (the migrator is its extension), and quotes come from the router's own view function,
 // so the number shown is the number the swap will produce at this block.
 import type { Call } from "starknet";
-import { EKUBO_CORE, EKUBO_ROUTER, MIGRATOR, STRK } from "./config";
+import { EKUBO_CORE, EKUBO_ROUTER, MIGRATOR, QUOTE, QUOTE_DECIMALS } from "./config";
 import { hex, u256 } from "./felt";
 import { call } from "./rpc";
 
@@ -19,7 +19,7 @@ export function poolKey(token: string): Promise<PoolKey> {
   const id = BigInt(token).toString(16);
   let key = keys.get(id);
   if (!key) {
-    key = call(MIGRATOR, "pool_key", [token, STRK]);
+    key = call(MIGRATOR, "pool_key", [token, QUOTE]);
     key.catch(() => keys.delete(id));
     keys.set(id, key);
   }
@@ -52,11 +52,12 @@ export function swapCalls(key: PoolKey, tokenIn: string, tokenOut: string, amoun
   ];
 }
 
-/** Pool price in STRK per token. Both sides have 18 decimals, so raw units compare directly. */
+/** Pool price in whole quote per whole token. Ekubo prices raw units, so decimals are put back. */
 export async function poolPrice(token: string): Promise<number> {
   const key = await poolKey(token);
   const r = await call(EKUBO_CORE, "get_pool_price", key);
   const sqrt = BigInt(r[0]) + (BigInt(r[1]) << 128n);
-  const ratio = Number((sqrt * sqrt) >> 128n) / 2 ** 128; // token1 per token0
-  return BigInt(key[0]) === BigInt(token) ? ratio : 1 / ratio;
+  const ratio = Number((sqrt * sqrt) >> 128n) / 2 ** 128; // token1 per token0, raw
+  const raw = BigInt(key[0]) === BigInt(token) ? ratio : 1 / ratio; // quote base units per token base unit
+  return raw * 10 ** (18 - QUOTE_DECIMALS);
 }

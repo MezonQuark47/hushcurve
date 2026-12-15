@@ -1,5 +1,12 @@
 // Mirrors contracts/src/curve.cairo exactly, so previews match what the chain charges.
-import { BPS, CURVE_SUPPLY, TOTAL_SUPPLY } from "./config";
+import { BPS, CURVE_SUPPLY, LP_RESERVE, QUOTE_DECIMALS, TOTAL_SUPPLY, VIRTUAL_TOKENS } from "./config";
+
+/**
+ * Whether a sold-out curve raises more than its pool takes at the last price. It does with
+ * 800M/200M; pump.fun's 793.1M/206.9M lands 0.007% short, so all of it goes into the pool.
+ * The ratio does not depend on the virtual quote.
+ */
+export const GRADUATION_SURPLUS = CURVE_SUPPLY * (VIRTUAL_TOKENS - CURVE_SUPPLY) > LP_RESERVE * VIRTUAL_TOKENS;
 
 export type CurveState = {
   virtualQuote: bigint;
@@ -47,17 +54,20 @@ export function quoteToComplete(c: CurveState, feeBps: bigint): bigint {
   return mulDivUp(needed, BPS, BPS - feeBps);
 }
 
-/** Spot price in quote per whole token, as a float for display. */
+/**
+ * Spot price in whole quote per whole token, as a float for display. Reserves are in
+ * base units: 18 decimals for the token, QUOTE_DECIMALS for the quote.
+ */
 export function spotPrice(c: Pick<CurveState, "virtualQuote" | "virtualTokens">): number {
   if (c.virtualTokens === 0n) return 0;
-  return Number((c.virtualQuote * 10n ** 18n) / c.virtualTokens) / 1e18;
+  return Number((c.virtualQuote * 10n ** BigInt(36 - QUOTE_DECIMALS)) / c.virtualTokens) / 1e18;
 }
 
 export function marketCap(c: Pick<CurveState, "virtualQuote" | "virtualTokens">): number {
   return spotPrice(c) * Number(TOTAL_SUPPLY / 10n ** 18n);
 }
 
-/** Live price in STRK per token: the Ekubo pool's once a token has graduated, the curve's before. */
+/** Live price in quote per token: the Ekubo pool's once a token has graduated, the curve's before. */
 export function livePrice(t: { phase: string; dexPrice: number | null; virtualQuote: string; virtualTokens: string }): number {
   if (t.phase === "graduated" && t.dexPrice !== null) return t.dexPrice;
   return spotPrice({ virtualQuote: BigInt(t.virtualQuote), virtualTokens: BigInt(t.virtualTokens) });

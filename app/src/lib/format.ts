@@ -1,22 +1,27 @@
-import { ONE } from "./config";
+import { QUOTE_DECIMALS } from "./config";
 
-export function toUnits(value: string): bigint | null {
+/** A typed amount in base units. Tokens and STRK have 18 decimals; the quote may have fewer. */
+export function toUnits(value: string, decimals = 18): bigint | null {
   const v = value.trim().replace(/,/g, "");
   if (!/^\d*\.?\d*$/.test(v) || v === "" || v === ".") return null;
   const [whole, frac = ""] = v.split(".");
-  if (frac.length > 18) return null;
-  return BigInt(whole || "0") * ONE + BigInt(frac.padEnd(18, "0") || "0");
+  if (frac.length > decimals) return null;
+  return BigInt(whole || "0") * 10n ** BigInt(decimals) + BigInt(frac.padEnd(decimals, "0") || "0");
 }
 
-export function fromUnits(value: bigint, digits = 4): string {
+export function fromUnits(value: bigint, digits = 4, decimals = 18): string {
+  const one = 10n ** BigInt(decimals);
   const negative = value < 0n;
   const v = negative ? -value : value;
-  const whole = v / ONE;
-  const frac = v % ONE;
+  const whole = v / one;
+  const frac = v % one;
   if (digits === 0 || frac === 0n) return (negative ? "-" : "") + whole.toLocaleString("en-US");
-  const fracStr = frac.toString().padStart(18, "0").slice(0, digits).replace(/0+$/, "");
+  const fracStr = frac.toString().padStart(decimals, "0").slice(0, digits).replace(/0+$/, "");
   return (negative ? "-" : "") + whole.toLocaleString("en-US") + (fracStr ? "." + fracStr : "");
 }
+
+export const toQuote = (value: string) => toUnits(value, QUOTE_DECIMALS);
+export const fromQuote = (value: bigint, digits = 4) => fromUnits(value, digits, QUOTE_DECIMALS);
 
 /** 41_200_000 tokens -> "41.2M". */
 export function compact(value: bigint | number, digits = 1): string {
@@ -30,11 +35,23 @@ export function compact(value: bigint | number, digits = 1): string {
   return n.toPrecision(2);
 }
 
-export function strk(value: bigint, digits = 2): string {
-  const n = Number(value / 10n ** 12n) / 1e6;
+function amount(value: bigint, decimals: number, digits: number): string {
+  // Keep six decimals of precision before handing the number to floating point.
+  const kept = Math.min(decimals, 6);
+  const n = Number(value / 10n ** BigInt(decimals - kept)) / 10 ** kept;
   if (n === 0) return "0";
   if (n < 0.01) return n.toPrecision(2);
   return n.toLocaleString("en-US", { maximumFractionDigits: digits });
+}
+
+/** An amount of STRK (or any 18-decimal token) for display. */
+export function strk(value: bigint, digits = 2): string {
+  return amount(value, 18, digits);
+}
+
+/** An amount of the quote token the curves are priced in, for display. */
+export function quote(value: bigint, digits = 2): string {
+  return amount(value, QUOTE_DECIMALS, digits);
 }
 
 const SUBSCRIPT = "₀₁₂₃₄₅₆₇₈₉";

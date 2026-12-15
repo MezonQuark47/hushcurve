@@ -2,7 +2,7 @@
 // account. Private: STRK20 actions the wallet proves and a relayer submits, so the
 // user's address never touches the transaction.
 import type { Call, STRK20_ACTION } from "starknet";
-import { LAUNCHPAD, STRK } from "./config";
+import { LAUNCHPAD, QUOTE } from "./config";
 import { encodeByteArray, hex, u256 } from "./felt";
 
 export type Strk20Action = STRK20_ACTION;
@@ -39,7 +39,7 @@ export function canonical(actions: Strk20Action[]): Strk20Action[] {
  */
 export function privateBuy(p: { token: string; quoteIn: bigint; minOut: bigint; recipient: string }): Strk20Action[] {
   return canonical([
-    { type: "withdraw", token: STRK, amount: hex(p.quoteIn), recipient: LAUNCHPAD },
+    { type: "withdraw", token: QUOTE, amount: hex(p.quoteIn), recipient: LAUNCHPAD },
     { type: "transfer", token: p.token, amount: "OPEN", recipient: p.recipient },
     { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.buy, p.token, hex(p.quoteIn), hex(p.minOut), NOTE_0, "0x0"] },
   ]);
@@ -48,7 +48,7 @@ export function privateBuy(p: { token: string; quoteIn: bigint; minOut: bigint; 
 export function privateSell(p: { token: string; tokensIn: bigint; minOut: bigint; recipient: string }): Strk20Action[] {
   return canonical([
     { type: "withdraw", token: p.token, amount: hex(p.tokensIn), recipient: LAUNCHPAD },
-    { type: "transfer", token: STRK, amount: "OPEN", recipient: p.recipient },
+    { type: "transfer", token: QUOTE, amount: "OPEN", recipient: p.recipient },
     {
       type: "invoke",
       contract: LAUNCHPAD,
@@ -85,16 +85,16 @@ export function privateLaunch(
   l: LaunchInput & { predicted: string; recipient: string; creatorCommit: string },
 ): Strk20Action[] {
   return canonical([
-    { type: "withdraw", token: STRK, amount: hex(l.quoteIn), recipient: LAUNCHPAD },
+    { type: "withdraw", token: QUOTE, amount: hex(l.quoteIn), recipient: LAUNCHPAD },
     { type: "transfer", token: l.predicted, amount: "OPEN", recipient: l.recipient },
     { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.launch, ...launchArgs(l), NOTE_0, l.creatorCommit] },
   ]);
 }
 
-/** A private creator collects their fees into a fresh STRK note. Nothing is withdrawn. */
+/** A private creator collects their fees into a fresh note of the quote token. Nothing is withdrawn. */
 export function privateClaim(p: { token: string; key: string; nextCommit: string; recipient: string }): Strk20Action[] {
   return canonical([
-    { type: "transfer", token: STRK, amount: "OPEN", recipient: p.recipient },
+    { type: "transfer", token: QUOTE, amount: "OPEN", recipient: p.recipient },
     { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.claim, p.token, p.key, p.nextCommit, NOTE_0] },
   ]);
 }
@@ -120,7 +120,7 @@ function approve(token: string, amount: bigint): Call {
 
 export function publicBuy(token: string, quoteIn: bigint, minOut: bigint): Call[] {
   return [
-    approve(STRK, quoteIn),
+    approve(QUOTE, quoteIn),
     { contractAddress: LAUNCHPAD, entrypoint: "buy", calldata: [token, hex(quoteIn), hex(minOut)] },
   ];
 }
@@ -134,5 +134,5 @@ export function publicSell(token: string, tokensIn: bigint, minOut: bigint): Cal
 
 export function publicLaunch(l: LaunchInput): Call[] {
   const launch: Call = { contractAddress: LAUNCHPAD, entrypoint: "launch", calldata: launchArgs(l) };
-  return l.quoteIn > 0n ? [approve(STRK, l.quoteIn), launch] : [launch];
+  return l.quoteIn > 0n ? [approve(QUOTE, l.quoteIn), launch] : [launch];
 }
