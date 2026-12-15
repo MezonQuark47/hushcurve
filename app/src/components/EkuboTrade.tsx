@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BPS, ONE, RELAYER_FEE, STRK } from "@/lib/config";
+import { BPS, ONE, QUOTE, QUOTE_IS_STRK, QUOTE_SYMBOL, RELAYER_FEE, SHIELDED_TOKENS, STRK } from "@/lib/config";
 import { poolKey, quoteSwap, swapCalls, type PoolKey } from "@/lib/ekubo";
-import { compact, fromUnits, strk, toUnits } from "@/lib/format";
+import { compact, fromQuote, fromUnits, quote, strk, toQuote, toUnits } from "@/lib/format";
 import { privateSwap } from "@/lib/swap";
 import type { TokenRow } from "@/lib/types";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
@@ -26,14 +26,14 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
   const [route, setRoute] = useState<"private" | "public">("private");
   const [amount, setAmount] = useState("");
   const [key, setKey] = useState<PoolKey | null>(null);
-  const [quote, setQuote] = useState<{ request: string; out: bigint } | null>(null);
+  const [priced, setPriced] = useState<{ request: string; out: bigint } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const slippage = useSlippage((s) => s.bps);
 
-  const walletStrk = usePublicBalance(STRK);
+  const walletQuote = usePublicBalance(QUOTE);
   const walletToken = usePublicBalance(token.address);
-  const shielded = usePrivateBalances([STRK, token.address]);
+  const shielded = usePrivateBalances([...SHIELDED_TOKENS, token.address]);
 
   useEffect(() => {
     if (strk20 === false) setRoute("public");
@@ -45,9 +45,9 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
       .catch(() => setProblem("Could not read this token's Ekubo pool."));
   }, [token.address]);
 
-  const units = toUnits(amount);
-  const tokenIn = side === "buy" ? STRK : token.address;
-  const tokenOut = side === "buy" ? token.address : STRK;
+  const units = side === "buy" ? toQuote(amount) : toUnits(amount);
+  const tokenIn = side === "buy" ? QUOTE : token.address;
+  const tokenOut = side === "buy" ? token.address : QUOTE;
   const request = units && key ? `${side}:${units}` : null;
 
   useEffect(() => {
@@ -57,7 +57,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
       quoteSwap(key, tokenIn, units)
         .then((out) => {
           if (!alive) return;
-          setQuote({ request, out });
+          setPriced({ request, out });
           setProblem(null);
         })
         .catch(() => alive && setProblem("Ekubo did not return a price for that amount."));
@@ -69,9 +69,9 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request]);
 
-  const out = quote && quote.request === request ? quote.out : null;
+  const out = priced && priced.request === request ? priced.out : null;
   const available =
-    route === "private" ? shielded.get(tokenIn) : side === "buy" ? walletStrk.balance : walletToken.balance;
+    route === "private" ? shielded.get(tokenIn) : side === "buy" ? walletQuote.balance : walletToken.balance;
   const balanceKnown = route === "public" || shielded.ready;
   const overBalance = balanceKnown && units !== null && address !== null && units > available;
   // Ready's relayer is paid from shielded STRK, so a private order that uses all of it cannot go out.
@@ -81,12 +81,12 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
     route === "private" &&
     shielded.ready &&
     !overBalance &&
-    (side === "buy" ? (units ?? 0n) + RELAYER_FEE > shieldedStrk : shieldedStrk < RELAYER_FEE);
+    (side === "buy" && QUOTE_IS_STRK ? (units ?? 0n) + RELAYER_FEE > shieldedStrk : shieldedStrk < RELAYER_FEE);
   const minOut = out !== null ? (out * (BPS - slippage)) / BPS : null;
   const poolFee = key ? Math.round((Number(BigInt(key[2])) / 2 ** 128) * 10_000) / 100 : null;
   const canSubmit = out !== null && out > 0n && !busy && !overBalance && !relayerShort;
-  const outUnit = side === "buy" ? `$${token.symbol}` : "STRK";
-  const show = (v: bigint) => (side === "buy" ? compact(v) : strk(v, 4));
+  const outUnit = side === "buy" ? `$${token.symbol}` : QUOTE_SYMBOL;
+  const show = (v: bigint) => (side === "buy" ? compact(v) : quote(v, 4));
   const heldShielded = shielded.get(token.address);
 
   async function send() {
@@ -110,7 +110,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
         setAmount("");
         onSettled();
         void shielded.refresh();
-        void walletStrk.refresh();
+        void walletQuote.refresh();
         void walletToken.refresh();
       }
     } catch {
@@ -121,9 +121,9 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
   }
 
   function setMax() {
-    const reserve = route === "private" ? RELAYER_FEE : ONE;
-    const total = route === "private" ? shieldedStrk : walletStrk.balance;
-    setAmount(fromUnits(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
+    const reserve = !QUOTE_IS_STRK ? 0n : route === "private" ? RELAYER_FEE : ONE;
+    const total = route === "private" ? shielded.get(QUOTE) : walletQuote.balance;
+    setAmount(fromQuote(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
   }
 
   function chipValue(pct: bigint) {
@@ -150,14 +150,14 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
         <span className="kicker">You pay</span>
         <div className="amount-row">
           <input className="input big" inputMode="decimal" placeholder="0.0" value={amount} onChange={(e) => setAmount(e.target.value)} />
-          <span className="unit">{side === "buy" ? "STRK" : `$${token.symbol}`}</span>
+          <span className="unit">{side === "buy" ? QUOTE_SYMBOL : `$${token.symbol}`}</span>
         </div>
       </label>
       <div className="chips">
         {side === "buy"
           ? BUY_CHIPS.map((c) => (
               <button key={c} onClick={() => setAmount(c)}>
-                {c} STRK
+                {c} {QUOTE_SYMBOL}
               </button>
             )).concat(
               <button key="max" onClick={setMax} disabled={!address}>
@@ -190,9 +190,9 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
         </label>
       </div>
       <SlippagePicker />
-      {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shieldedStrk === 0n)) && (
+      {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(QUOTE) === 0n)) && (
         <p className="disclosure">
-          Private trades use STRK shielded in Ready.{" "}
+          Private trades use {QUOTE_SYMBOL} shielded in Ready.{" "}
           <Link className="link" href="/vault">
             Set up private trading
           </Link>
@@ -208,7 +208,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
           <dt>Min. received</dt>
           <dd>{minOut !== null ? `${show(minOut)} ${outUnit}` : "—"}</dd>
         </div>
-        <div title="On the STRK side, 70% goes to the token's creator and 30% to Hushcurve. The token side is burned.">
+        <div title={`On the ${QUOTE_SYMBOL} side, 70% goes to the token's creator and 30% to Hushcurve. The token side is burned.`}>
           <dt>Pool fee</dt>
           <dd>{poolFee !== null ? `${poolFee}%` : "—"}</dd>
         </div>
@@ -238,7 +238,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
       )}
       {relayerShort && (
         <p className="warn">
-          {side === "buy"
+          {side === "buy" && QUOTE_IS_STRK
             ? `Keep about 2 STRK shielded for the relayer fee${shieldedStrk > RELAYER_FEE ? `: buy with at most ${strk(shieldedStrk - RELAYER_FEE)} STRK` : ""}.`
             : "The relayer fee (about 2 STRK) is paid from shielded STRK. Shield a little STRK first."}
         </p>
@@ -253,12 +253,13 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
         <div className="holdings">
           <div>
             <span className="kicker">Shielded</span>
-            <strong>{shielded.ready ? strk(shieldedStrk) : "—"} STRK</strong>
+            <strong>{shielded.ready ? quote(shielded.get(QUOTE)) : "—"} {QUOTE_SYMBOL}</strong>
+            {!QUOTE_IS_STRK && <strong>{shielded.ready ? strk(shieldedStrk) : "—"} STRK</strong>}
             <strong>{shielded.ready ? compact(heldShielded) : "—"} ${token.symbol}</strong>
           </div>
           <div>
             <span className="kicker">Wallet</span>
-            <strong>{strk(walletStrk.balance)} STRK</strong>
+            <strong>{quote(walletQuote.balance)} {QUOTE_SYMBOL}</strong>
             <strong>{compact(walletToken.balance)} ${token.symbol}</strong>
           </div>
         </div>

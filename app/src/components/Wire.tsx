@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ago, compact, strk } from "@/lib/format";
+import { QUOTE_SYMBOL } from "@/lib/config";
+import { ago, compact, quote } from "@/lib/format";
 import { useFeedContext } from "./FeedProvider";
 import { Party } from "./Redacted";
 
@@ -32,7 +33,7 @@ export function Wire() {
                   <b>
                     {compact(BigInt(t.tokens))} ${t.symbol}
                   </b>
-                  <span>for {strk(BigInt(t.quote))} STRK</span>
+                  <span>for {quote(BigInt(t.quote))} {QUOTE_SYMBOL}</span>
                   <span className="muted">{ago(t.timestamp, now)}</span>
                 </Link>
               )),

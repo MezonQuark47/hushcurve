@@ -12,9 +12,9 @@ import { Sigil } from "@/components/Sigil";
 import { Tape } from "@/components/Tape";
 import { TradePanel } from "@/components/TradePanel";
 import { useTokenDetail } from "@/hooks/data";
-import { EXPLORER } from "@/lib/config";
+import { EXPLORER, QUOTE_SYMBOL } from "@/lib/config";
 import { liveMarketCap, livePrice, progress, quoteToComplete } from "@/lib/curve";
-import { compact, date, percent, price, shortAddress, strk } from "@/lib/format";
+import { compact, date, percent, price, quote, shortAddress } from "@/lib/format";
 
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://hushcurve.xyz";
 
@@ -117,7 +117,7 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
           <span className="kicker">Price</span>
           <strong>{price(livePrice(token))}</strong>
           <span className="sub">
-            {graduated ? "STRK, on Ekubo" : "STRK per token"} ·{" "}
+            {graduated ? `${QUOTE_SYMBOL}, on Ekubo` : `${QUOTE_SYMBOL} per token`} ·{" "}
             <span className={token.change24h >= 0 ? "buy" : "sell"}>
               {token.change24h >= 0 ? "▲" : "▼"} {percent(Math.abs(token.change24h), 1)} 24h
             </span>
@@ -126,12 +126,12 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
         <div>
           <span className="kicker">Market cap</span>
           <strong>{compact(liveMarketCap(token))}</strong>
-          <span className="sub">STRK</span>
+          <span className="sub">{QUOTE_SYMBOL}</span>
         </div>
         <div>
           <span className="kicker">Bonding curve</span>
           <strong>{percent(p)}</strong>
-          <span className="sub">{token.phase === "trading" ? `${strk(toGo)} STRK to graduate` : "complete"}</span>
+          <span className="sub">{token.phase === "trading" ? `${quote(toGo)} ${QUOTE_SYMBOL} to graduate` : "complete"}</span>
         </div>
         <div>
           <span className="kicker">Held privately</span>
@@ -152,7 +152,7 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
         <p>
           {token.phase === "trading" ? (
             <>
-              <b>{percent(p, 1)} of the curve sold.</b> {compact(BigInt(token.tokensLeft))} tokens are left; {strk(toGo)} STRK more
+              <b>{percent(p, 1)} of the curve sold.</b> {compact(BigInt(token.tokensLeft))} tokens are left; {quote(toGo)} {QUOTE_SYMBOL} more
               sells them out, and the curve&apos;s liquidity then moves into a locked Ekubo pool.
             </>
           ) : token.phase === "complete" ? (
@@ -171,7 +171,7 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
         <div>
           <div className="panel-title">
             <h2>Price</h2>
-            <span className="kicker">STRK per token, after each trade</span>
+            <span className="kicker">{QUOTE_SYMBOL} per token, after each trade</span>
           </div>
           <PriceChart token={token} trades={trades} />
           <div className="panel-title">

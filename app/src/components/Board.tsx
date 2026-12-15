@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { hiddenShare, liveMarketCap, progress } from "@/lib/curve";
+import { QUOTE_SYMBOL } from "@/lib/config";
 import { ago, compact, percent } from "@/lib/format";
 import type { TokenRow } from "@/lib/types";
 import { Sigil } from "./Sigil";
@@ -171,7 +172,7 @@ export function Board({ tokens, now, loading = false }: { tokens: TokenRow[]; no
                     </Link>
                   </td>
                   <td className="num">
-                    {compact(liveMarketCap(t))} <span className="muted">STRK</span>
+                    {compact(liveMarketCap(t))} <span className="muted">{QUOTE_SYMBOL}</span>
                   </td>
                   <td className={`num ${t.change24h >= 0 ? "buy" : "sell"}`}>
                     {t.change24h >= 0 ? "+" : "−"}

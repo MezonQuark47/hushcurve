@@ -5,12 +5,26 @@ import { Redacted } from "@/components/Redacted";
 import { Sigil } from "@/components/Sigil";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { privateLaunch, publicLaunch } from "@/lib/actions";
-import { BPS, CURVE_SUPPLY, IS_DEPLOYED, MAX_DEV_BUY, RELAYER_FEE, STRK, VIRTUAL_TOKENS } from "@/lib/config";
+import {
+  BPS,
+  CURVE_SUPPLY,
+  IS_DEPLOYED,
+  LP_RESERVE,
+  MAX_DEV_BUY,
+  NETWORK_LABEL,
+  QUOTE,
+  QUOTE_IS_STRK,
+  QUOTE_SYMBOL,
+  RELAYER_FEE,
+  SHIELDED_TOKENS,
+  STRK,
+  VIRTUAL_TOKENS,
+} from "@/lib/config";
 import { commitAt, downloadSeed, newSeed, storeSeed } from "@/lib/creatorKey";
 import { quoteBuy } from "@/lib/curve";
 import { randomSalt } from "@/lib/felt";
 import { cidOf, MAX_IMAGE_BYTES } from "@/lib/images";
-import { compact, percent, shortAddress, strk, toUnits } from "@/lib/format";
+import { compact, percent, quote, shortAddress, toQuote } from "@/lib/format";
 import { predictTokenAddress, readConfig, type OnChainConfig } from "@/lib/rpc";
 import { byteLength, cleanLabel } from "@/lib/text";
 import { submit } from "@/state/jobs";
@@ -60,8 +74,8 @@ export default function LaunchPage() {
     }
   }
 
-  const shielded = usePrivateBalances([STRK]);
-  const wallet = usePublicBalance(STRK);
+  const shielded = usePrivateBalances(SHIELDED_TOKENS);
+  const wallet = usePublicBalance(QUOTE);
 
   useEffect(() => setSalt(randomSalt()), []);
   useEffect(() => {
@@ -80,7 +94,7 @@ export default function LaunchPage() {
     [cleanName, cleanSymbol, salt],
   );
 
-  const quoteIn = toUnits(opening) ?? 0n;
+  const quoteIn = toQuote(opening) ?? 0n;
   const fill = useMemo(() => {
     if (!config || quoteIn === 0n) return null;
     return quoteBuy(
@@ -90,7 +104,7 @@ export default function LaunchPage() {
     );
   }, [config, quoteIn]);
 
-  // The most STRK a dev buy can spend before it passes 5% of supply.
+  // The most a dev buy can spend before it passes 5% of supply.
   const maxDevBuy = useMemo(() => {
     if (!config) return null;
     const vq = config.initialVirtualQuote;
@@ -98,7 +112,8 @@ export default function LaunchPage() {
     return (net * BPS) / (BPS - config.feeBps);
   }, [config]);
 
-  const available = route === "private" ? shielded.get(STRK) : wallet.balance;
+  const available = route === "private" ? shielded.get(QUOTE) : wallet.balance;
+  const shieldedStrk = shielded.get(STRK);
   const problems = [
     !cleanName && "Give it a name.",
     byteLength(cleanName) > 32 && "Names stop at 32 bytes. Letters like ç take two, emoji four.",
@@ -108,17 +123,21 @@ export default function LaunchPage() {
     route === "private" && quoteIn === 0n && "A private launch needs a dev buy. Your tokens go into a shielded note only you can spend.",
     fill &&
       fill.tokensOut > MAX_DEV_BUY &&
-      `A dev buy stops at 5% of supply (50M tokens)${maxDevBuy ? `, about ${strk(maxDevBuy)} STRK` : ""}.`,
+      `A dev buy stops at 5% of supply (50M tokens)${maxDevBuy ? `, about ${quote(maxDevBuy)} ${QUOTE_SYMBOL}` : ""}.`,
     address &&
       (route === "public" || shielded.ready) &&
       quoteIn > available &&
-      (route === "private" ? "Not enough shielded STRK. Shield some on the Private balance page." : "Not enough STRK in your wallet."),
+      (route === "private"
+        ? `Not enough shielded ${QUOTE_SYMBOL}. Shield some on the Private balance page.`
+        : `Not enough ${QUOTE_SYMBOL} in your wallet.`),
     address &&
       route === "private" &&
       shielded.ready &&
       quoteIn <= available &&
-      quoteIn + RELAYER_FEE > available &&
-      "Keep about 2 STRK shielded for the relayer fee, or make the dev buy smaller.",
+      (QUOTE_IS_STRK ? quoteIn + RELAYER_FEE > available : shieldedStrk < RELAYER_FEE) &&
+      (QUOTE_IS_STRK
+        ? "Keep about 2 STRK shielded for the relayer fee, or make the dev buy smaller."
+        : "The relayer fee (about 2 STRK) is paid from shielded STRK. Shield a little STRK too."),
   ].filter(Boolean) as string[];
 
   async function file() {
@@ -152,7 +171,7 @@ export default function LaunchPage() {
         <span className="kicker">New token</span>
         <h1>Launch a token</h1>
         <p className="intro">
-          Every token starts the same way: 1B supply, 800M sold on the bonding curve and 200M reserved for the Ekubo pool
+          Every token starts the same way: 1B supply, {compact(CURVE_SUPPLY)} sold on the bonding curve and {compact(LP_RESERVE)} reserved for the Ekubo pool
           it graduates into. You pick the name, ticker and image, and whether your wallet shows up as the creator.
         </p>
 
@@ -221,7 +240,7 @@ export default function LaunchPage() {
             <span className="kicker">Dev buy</span>
             <div className="amount-row">
               <input className="input big" inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} />
-              <span className="unit">STRK</span>
+              <span className="unit">{QUOTE_SYMBOL}</span>
             </div>
           </label>
           <div className="field">
@@ -255,8 +274,8 @@ export default function LaunchPage() {
           </button>
           <span className="muted" style={{ fontSize: 13 }}>
             {address
-              ? `${route === "private" ? "Shielded balance" : "Wallet balance"}: ${strk(available)} STRK`
-              : "Private launches need Ready on Sepolia with some shielded STRK."}
+              ? `${route === "private" ? "Shielded balance" : "Wallet balance"}: ${quote(available)} ${QUOTE_SYMBOL}`
+              : `Private launches need Ready on ${NETWORK_LABEL} with some shielded ${QUOTE_SYMBOL}.`}
           </span>
         </div>
       </div>

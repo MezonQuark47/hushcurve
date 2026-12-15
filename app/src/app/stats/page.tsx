@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { hiddenShare } from "@/lib/curve";
 import { useFeedContext } from "@/components/FeedProvider";
 import { Sigil } from "@/components/Sigil";
-import { CURVE_SUPPLY } from "@/lib/config";
-import { percent, strk } from "@/lib/format";
+import { CURVE_SUPPLY, QUOTE_SYMBOL } from "@/lib/config";
+import { percent, quote } from "@/lib/format";
 import { readConfig, type OnChainConfig } from "@/lib/rpc";
 
 export default function StatsPage() {
@@ -43,7 +43,7 @@ export default function StatsPage() {
           value={String(trades)}
           note={trades ? `${percent(viaPool / trades, 0)} private` : "none yet"}
         />
-        <Figure label="Volume" value={strk(volume, 1)} unit="STRK" note="buys and sells on bonding curves" />
+        <Figure label="Volume" value={quote(volume, 1)} unit={QUOTE_SYMBOL} note="buys and sells on bonding curves" />
         <Figure
           label="Held privately"
           value={unseen === null ? "—" : percent(unseen, 1)}
@@ -52,9 +52,9 @@ export default function StatsPage() {
         <Figure label="Graduated" value={String(graduated)} note="tokens with liquidity locked in Ekubo" />
         <Figure
           label="Earned by creators"
-          value={strk(toCreators, 2)}
-          unit="STRK"
-          note={`0.7% of every trade. Hushcurve's 0.3%: ${config ? strk(config.fees, 2) : "—"} STRK not yet withdrawn`}
+          value={quote(toCreators, 2)}
+          unit={QUOTE_SYMBOL}
+          note={`0.7% of every trade. Hushcurve's 0.3%: ${config ? quote(config.fees, 2) : "—"} ${QUOTE_SYMBOL} not yet withdrawn`}
         />
       </section>
 
@@ -95,7 +95,7 @@ export default function StatsPage() {
                   </td>
                   <td className="num">{t.trades}</td>
                   <td className="num">{t.trades ? percent(t.privateTrades / t.trades, 0) : "—"}</td>
-                  <td className="num">{strk(BigInt(t.volume), 1)}</td>
+                  <td className="num">{quote(BigInt(t.volume), 1)}</td>
                   <td className="num">{share === null ? "—" : percent(share, 0)}</td>
                   <td className="num">{t.phase}</td>
                 </tr>

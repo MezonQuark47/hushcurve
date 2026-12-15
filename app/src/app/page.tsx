@@ -6,7 +6,8 @@ import { Spotlight } from "@/components/Spotlight";
 import { useFeedContext } from "@/components/FeedProvider";
 import { Party, Redacted } from "@/components/Redacted";
 import { spotPrice } from "@/lib/curve";
-import { compact, date, percent, price, strk } from "@/lib/format";
+import { QUOTE_SYMBOL } from "@/lib/config";
+import { compact, date, percent, price, quote } from "@/lib/format";
 import type { TradeRow } from "@/lib/types";
 
 export default function FloorPage() {
@@ -57,7 +58,7 @@ export default function FloorPage() {
         <Figure label="Tokens launched" value={String(tokens.length)} />
         <Figure label="Trades" value={String(trades)} />
         <Figure label="Private trades" value={trades ? percent(viaPool / trades, 0) : "—"} />
-        <Figure label="Volume" value={strk(volume, 0)} unit="STRK" />
+        <Figure label="Volume" value={quote(volume, 0)} unit={QUOTE_SYMBOL} />
       </section>
 
       <Spotlight tokens={tokens} />
@@ -105,9 +106,9 @@ function Exhibit({ trade }: { trade: TradeRow | null }) {
         <dt>Amount</dt>
         <dd>{trade ? compact(BigInt(trade.tokens)) : "41.2M"} tokens</dd>
         <dt>Value</dt>
-        <dd>{trade ? strk(BigInt(trade.quote)) : "2.40"} STRK</dd>
+        <dd>{trade ? quote(BigInt(trade.quote)) : "2.40"} {QUOTE_SYMBOL}</dd>
         <dt>Price after</dt>
-        <dd>{trade ? price(p) : "0.0{7}318"} STRK</dd>
+        <dd>{trade ? price(p) : "0.0{7}318"} {QUOTE_SYMBOL}</dd>
         <dt>When</dt>
         <dd>{trade ? date(trade.timestamp) : "12 Dec, 14:02"}</dd>
         <dt>Wallet</dt>

@@ -6,8 +6,8 @@ import { Sigil } from "@/components/Sigil";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { READY_STORE_URL, Setup } from "@/components/Setup";
 import { shield, unshield } from "@/lib/actions";
-import { STRK } from "@/lib/config";
-import { compact, fromUnits, strk, toUnits } from "@/lib/format";
+import { BASE_ASSETS, SHIELDED_TOKENS, STRK } from "@/lib/config";
+import { compact, fromUnits, toUnits } from "@/lib/format";
 import { submit } from "@/state/jobs";
 import { useWallet } from "@/state/wallet";
 
@@ -15,32 +15,39 @@ export default function VaultPage() {
   const { address, strk20, registered, strk20Note } = useWallet();
   const { feed } = useFeedContext();
   const tokens = feed?.tokens ?? [];
-  const shielded = usePrivateBalances([STRK, ...tokens.map((t) => t.address)]);
+  const shielded = usePrivateBalances([...SHIELDED_TOKENS, ...tokens.map((t) => t.address)]);
   const walletStrk = usePublicBalance(STRK);
 
+  const [inAsset, setInAsset] = useState(BASE_ASSETS[0]);
+  const walletIn = usePublicBalance(inAsset.address);
   const [shieldAmount, setShieldAmount] = useState("");
-  const [outToken, setOutToken] = useState(STRK);
+  const [outToken, setOutToken] = useState(BASE_ASSETS[0].address);
   const [outAmount, setOutAmount] = useState("");
 
   const held = tokens.filter((t) => shielded.get(t.address) > 0n);
-  const outSymbol = outToken === STRK ? "STRK" : `$${tokens.find((t) => t.address === outToken)?.symbol ?? ""}`;
+  const outBase = BASE_ASSETS.find((a) => a.address === outToken);
+  const outSymbol = outBase ? outBase.symbol : `$${tokens.find((t) => t.address === outToken)?.symbol ?? ""}`;
+  // Launch tokens have 18 decimals; base assets carry their own.
+  const outDecimals = outBase?.decimals ?? 18;
 
   async function doShield() {
-    const amount = toUnits(shieldAmount);
+    const amount = toUnits(shieldAmount, inAsset.decimals);
     if (!amount) return;
-    if (await submit(`Shield ${shieldAmount} STRK`, { kind: "private", actions: shield(STRK, amount) })) {
+    if (await submit(`Shield ${shieldAmount} ${inAsset.symbol}`, { kind: "private", actions: shield(inAsset.address, amount) })) {
       setShieldAmount("");
       void shielded.refresh();
+      void walletIn.refresh();
       void walletStrk.refresh();
     }
   }
 
   async function doUnshield() {
-    const amount = toUnits(outAmount);
+    const amount = toUnits(outAmount, outDecimals);
     if (!amount || !address) return;
     if (await submit(`Unshield ${outSymbol}`, { kind: "private", actions: unshield(outToken, amount, address) })) {
       setOutAmount("");
       void shielded.refresh();
+      void walletIn.refresh();
       void walletStrk.refresh();
     }
   }
@@ -113,15 +120,19 @@ export default function VaultPage() {
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>
-                <span className="token-cell">
-                  <Sigil address={STRK} symbol="S" size={36} />
-                  <span className="name">Starknet Token</span>
-                </span>
-              </td>
-              <td className="num">{shielded.ready ? `${strk(shielded.get(STRK), 4)} STRK` : "—"}</td>
-            </tr>
+            {BASE_ASSETS.map((a) => (
+              <tr key={a.address}>
+                <td>
+                  <span className="token-cell">
+                    <Sigil address={a.address} symbol={a.symbol.slice(0, 1)} size={36} />
+                    <span className="name">{a.name}</span>
+                  </span>
+                </td>
+                <td className="num">
+                  {shielded.ready ? `${fromUnits(shielded.get(a.address), 4, a.decimals)} ${a.symbol}` : "—"}
+                </td>
+              </tr>
+            ))}
             {held.map((t) => (
               <tr key={t.address}>
                 <td>
@@ -149,20 +160,34 @@ export default function VaultPage() {
         <section className="slip">
           <span className="kicker">Shield</span>
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 14px" }}>
-            Moves STRK from your wallet into the privacy pool. This step is public: your address and the amount are visible once.
+            Moves funds from your wallet into the privacy pool. This step is public: your address and the amount are visible once.
             What you do after that is not.
           </p>
+          {BASE_ASSETS.length > 1 && (
+            <select
+              className="input"
+              value={inAsset.address}
+              onChange={(e) => setInAsset(BASE_ASSETS.find((a) => a.address === e.target.value) ?? BASE_ASSETS[0])}
+              style={{ marginBottom: 10 }}
+            >
+              {BASE_ASSETS.map((a) => (
+                <option key={a.address} value={a.address}>
+                  {a.symbol}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="amount-row">
             <input className="input big" inputMode="decimal" placeholder="0.0" value={shieldAmount} onChange={(e) => setShieldAmount(e.target.value)} />
-            <span className="unit">STRK</span>
+            <span className="unit">{inAsset.symbol}</span>
           </div>
           <div className="chips">
-            <button onClick={() => setShieldAmount(fromUnits(walletStrk.balance, 18).replace(/,/g, ""))}>
-              All {strk(walletStrk.balance)}
+            <button onClick={() => setShieldAmount(fromUnits(walletIn.balance, inAsset.decimals, inAsset.decimals).replace(/,/g, ""))}>
+              All {fromUnits(walletIn.balance, 2, inAsset.decimals)}
             </button>
           </div>
-          <button className="btn wide" onClick={doShield} disabled={!toUnits(shieldAmount)}>
-            Shield STRK
+          <button className="btn wide" onClick={doShield} disabled={!toUnits(shieldAmount, inAsset.decimals)}>
+            Shield {inAsset.symbol}
           </button>
         </section>
 
@@ -172,7 +197,11 @@ export default function VaultPage() {
             Moves funds from the privacy pool back to your wallet. The amount and your address are visible.
           </p>
           <select className="input" value={outToken} onChange={(e) => setOutToken(e.target.value)} style={{ marginBottom: 10 }}>
-            <option value={STRK}>STRK</option>
+            {BASE_ASSETS.map((a) => (
+              <option key={a.address} value={a.address}>
+                {a.symbol}
+              </option>
+            ))}
             {held.map((t) => (
               <option key={t.address} value={t.address}>
                 ${t.symbol}
@@ -184,9 +213,9 @@ export default function VaultPage() {
             <span className="unit">{outSymbol}</span>
           </div>
           <div className="chips">
-            <button onClick={() => setOutAmount(fromUnits(shielded.get(outToken), 18).replace(/,/g, ""))}>All</button>
+            <button onClick={() => setOutAmount(fromUnits(shielded.get(outToken), outDecimals, outDecimals).replace(/,/g, ""))}>All</button>
           </div>
-          <button className="btn wide ghost" onClick={doUnshield} disabled={!toUnits(outAmount)}>
+          <button className="btn wide ghost" onClick={doUnshield} disabled={!toUnits(outAmount, outDecimals)}>
             Unshield to wallet
           </button>
         </section>

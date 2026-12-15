@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hiddenShare, liveMarketCap, progress, quoteToComplete } from "@/lib/curve";
-import { ago, compact, percent, shortAddress, strk } from "@/lib/format";
+import { QUOTE_SYMBOL } from "@/lib/config";
+import { ago, compact, percent, quote, shortAddress } from "@/lib/format";
 import type { TokenRow } from "@/lib/types";
 import { CopyButton } from "./CopyButton";
 import { Sigil } from "./Sigil";
@@ -55,7 +56,7 @@ export function TokenCard({ token: t, serial, now }: { token: TokenRow; serial: 
         <div>
           <span className="kicker">Market cap</span>
           <strong>
-            {compact(liveMarketCap(t))} <small>STRK</small>
+            {compact(liveMarketCap(t))} <small>{QUOTE_SYMBOL}</small>
           </strong>
         </div>
         <span className={`change ${up ? "buy" : "sell"}`} title="Price now against 24 hours ago, or against launch for younger tokens">
@@ -68,7 +69,7 @@ export function TokenCard({ token: t, serial, now }: { token: TokenRow; serial: 
       </div>
       <div className="meter-label">
         <span>{percent(p, 0)} of the curve</span>
-        <span>{t.phase === "trading" ? `${strk(toGo, 1)} STRK to graduate` : t.phase === "graduated" ? "trading on Ekubo" : "ready to graduate"}</span>
+        <span>{t.phase === "trading" ? `${quote(toGo, 1)} ${QUOTE_SYMBOL} to graduate` : t.phase === "graduated" ? "trading on Ekubo" : "ready to graduate"}</span>
       </div>
 
       <div className="card-tags">

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { liveMarketCap, progress, quoteToComplete } from "@/lib/curve";
-import { compact, percent, strk } from "@/lib/format";
+import { QUOTE_SYMBOL } from "@/lib/config";
+import { compact, percent, quote } from "@/lib/format";
 import type { TokenRow } from "@/lib/types";
 import { Redacted } from "./Redacted";
 import { Sigil } from "./Sigil";
@@ -45,13 +46,13 @@ export function Spotlight({ tokens }: { tokens: TokenRow[] }) {
         <div>
           <span className="kicker">Market cap</span>
           <strong>
-            {compact(liveMarketCap(lead))} <small>STRK</small>
+            {compact(liveMarketCap(lead))} <small>{QUOTE_SYMBOL}</small>
           </strong>
         </div>
         <div>
           <span className="kicker">To graduate</span>
           <strong>
-            {strk(toGo, 1)} <small>STRK</small>
+            {quote(toGo, 1)} <small>{QUOTE_SYMBOL}</small>
           </strong>
         </div>
         <div className="spotlight-meter">

@@ -2,9 +2,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
-import { BPS, MAX_EARLY_BUY, ONE, RELAYER_FEE, STRK } from "@/lib/config";
+import { BPS, MAX_EARLY_BUY, ONE, QUOTE, QUOTE_IS_STRK, QUOTE_SYMBOL, RELAYER_FEE, SHIELDED_TOKENS, STRK } from "@/lib/config";
 import { afterBuy, afterSell, feeAt, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
-import { compact, fromUnits, percent, strk, toUnits } from "@/lib/format";
+import { compact, fromQuote, fromUnits, percent, quote, strk, toQuote, toUnits } from "@/lib/format";
 import { readConfig, readCurve, readFeeBps, type OnChainConfig } from "@/lib/rpc";
 import { EkuboTrade } from "./EkuboTrade";
 import { Graduation } from "./Graduation";
@@ -58,8 +58,8 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
     if (strk20 === false) setRoute("public");
   }, [strk20]);
 
-  const shielded = usePrivateBalances([STRK, token.address]);
-  const walletStrk = usePublicBalance(STRK);
+  const shielded = usePrivateBalances([...SHIELDED_TOKENS, token.address]);
+  const walletQuote = usePublicBalance(QUOTE);
   const walletToken = usePublicBalance(token.address);
 
   const curve: CurveState = {
@@ -69,12 +69,12 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
     tokensLeft: BigInt(token.tokensLeft),
   };
 
-  const units = toUnits(amount);
+  const units = side === "buy" ? toQuote(amount) : toUnits(amount);
   const available =
     route === "private"
-      ? shielded.get(side === "buy" ? STRK : token.address)
+      ? shielded.get(side === "buy" ? QUOTE : token.address)
       : side === "buy"
-        ? walletStrk.balance
+        ? walletQuote.balance
         : walletToken.balance;
 
   const preview = useMemo(() => {
@@ -112,12 +112,12 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
     route === "private" &&
     shielded.ready &&
     !overBalance &&
-    (side === "buy" ? (spending ?? 0n) + RELAYER_FEE > shieldedStrk : shieldedStrk < RELAYER_FEE);
+    (side === "buy" && QUOTE_IS_STRK ? (spending ?? 0n) + RELAYER_FEE > shieldedStrk : shieldedStrk < RELAYER_FEE);
   // The launchpad refuses single orders above 5.5% of supply while the opening tax runs.
   const overEarlyCap = trading && inOpening && side === "buy" && !!preview && preview.out > MAX_EARLY_BUY;
   const canSubmit = trading && !!preview && !busy && !overBalance && !relayerShort && !overEarlyCap;
-  const outUnit = side === "buy" ? `$${token.symbol}` : "STRK";
-  const inUnit = side === "buy" ? "STRK" : `$${token.symbol}`;
+  const outUnit = side === "buy" ? `$${token.symbol}` : QUOTE_SYMBOL;
+  const inUnit = side === "buy" ? QUOTE_SYMBOL : `$${token.symbol}`;
 
   async function send() {
     if (!account || !address) return openPicker();
@@ -183,7 +183,7 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
         setAmount("");
         onSettled();
         void shielded.refresh();
-        void walletStrk.refresh();
+        void walletQuote.refresh();
         void walletToken.refresh();
       }
     } finally {
@@ -191,11 +191,11 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
     }
   }
 
-  /** Everything spendable: the relayer's fee stays in the pool, a little gas stays in the wallet. */
+  /** Everything spendable. With a STRK quote, the relayer's fee stays in the pool and a little gas in the wallet. */
   function setMax() {
-    const reserve = route === "private" ? RELAYER_FEE : ONE;
-    const total = route === "private" ? shielded.get(STRK) : walletStrk.balance;
-    setAmount(fromUnits(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
+    const reserve = !QUOTE_IS_STRK ? 0n : route === "private" ? RELAYER_FEE : ONE;
+    const total = route === "private" ? shielded.get(QUOTE) : walletQuote.balance;
+    setAmount(fromQuote(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
   }
 
   function chipValue(pct: bigint) {
@@ -244,7 +244,7 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
           {side === "buy"
             ? BUY_CHIPS.map((c) => (
                 <button key={c} onClick={() => setAmount(c)} disabled={!trading}>
-                  {c} STRK
+                  {c} {QUOTE_SYMBOL}
                 </button>
               )).concat(
                 <button key="max" onClick={setMax} disabled={!trading || !address}>
@@ -277,9 +277,9 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
           </label>
         </div>
         <SlippagePicker floor={inOpening ? OPENING_SLIPPAGE_BPS : undefined} />
-        {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(STRK) === 0n)) && (
+        {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(QUOTE) === 0n)) && (
           <p className="disclosure">
-            Private trades use STRK shielded in Ready.{" "}
+            Private trades use {QUOTE_SYMBOL} shielded in Ready.{" "}
             <Link className="link" href="/vault">
               Set up private trading
             </Link>
@@ -289,11 +289,11 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
         <dl className="receipt">
           <div>
             <dt>You receive</dt>
-            <dd>{preview ? `${side === "buy" ? compact(preview.out) : strk(preview.out, 4)} ${outUnit}` : "—"}</dd>
+            <dd>{preview ? `${side === "buy" ? compact(preview.out) : quote(preview.out, 4)} ${outUnit}` : "—"}</dd>
           </div>
           <div title="0.7% of every trade goes to the token's creator, 0.3% to Hushcurve. Any anti-snipe fee above that goes to Hushcurve.">
             <dt>Fee</dt>
-            <dd>{preview ? `${strk(preview.fee, 4)} STRK (${(Number(feeBps) / 100).toFixed(feeBps % 100n ? 1 : 0)}%)` : `${Number(feeBps) / 100}%`}</dd>
+            <dd>{preview ? `${quote(preview.fee, 4)} ${QUOTE_SYMBOL} (${(Number(feeBps) / 100).toFixed(feeBps % 100n ? 1 : 0)}%)` : `${Number(feeBps) / 100}%`}</dd>
           </div>
           <div>
             <dt>Price impact</dt>
@@ -303,20 +303,20 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
             <dt>Min. received</dt>
             <dd>
               {preview
-                ? `${side === "buy" ? compact((preview.out * (BPS - slippage)) / BPS) : strk((preview.out * (BPS - slippage)) / BPS, 4)} ${outUnit}`
+                ? `${side === "buy" ? compact((preview.out * (BPS - slippage)) / BPS) : quote((preview.out * (BPS - slippage)) / BPS, 4)} ${outUnit}`
                 : "—"}
             </dd>
           </div>
           {preview && preview.finishes && route === "private" && (
             <div title="The rest of the amount you typed stays in your shielded balance.">
               <dt>Last tokens on the curve</dt>
-              <dd>spends {strk(preview.spend, 4)} STRK</dd>
+              <dd>spends {quote(preview.spend, 4)} {QUOTE_SYMBOL}</dd>
             </div>
           )}
           {preview && preview.refund > 0n && (
             <div>
               <dt>Refund</dt>
-              <dd>{strk(preview.refund, 4)} STRK</dd>
+              <dd>{quote(preview.refund, 4)} {QUOTE_SYMBOL}</dd>
             </div>
           )}
           {route === "private" && (
@@ -329,19 +329,19 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
 
         <p className="disclosure">
           {route === "private"
-            ? `Public: ${preview ? (side === "buy" ? `${strk(preview.spend)} STRK → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${strk(preview.out)} STRK`) : "amount and time"}. Hidden: your wallet.`
+            ? `Public: ${preview ? (side === "buy" ? `${quote(preview.spend)} ${QUOTE_SYMBOL} → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${quote(preview.out)} ${QUOTE_SYMBOL}`) : "amount and time"}. Hidden: your wallet.`
             : "Public: amount, time and your wallet address."}
         </p>
 
         {overBalance && (
           <p className="warn">
             Not enough {route === "private" ? "shielded balance" : "balance in your wallet"}.
-            {route === "private" && side === "buy" ? " Shield some STRK first." : ""}
+            {route === "private" && side === "buy" ? ` Shield some ${QUOTE_SYMBOL} first.` : ""}
           </p>
         )}
         {relayerShort && (
           <p className="warn">
-            {side === "buy"
+            {side === "buy" && QUOTE_IS_STRK
               ? `Keep about 2 STRK shielded for the relayer fee${shieldedStrk > RELAYER_FEE ? `: buy at most ${strk(shieldedStrk - RELAYER_FEE)} STRK` : ""}.`
               : "The relayer fee (about 2 STRK) is paid from shielded STRK. Shield a little STRK first."}
           </p>
@@ -363,12 +363,13 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
         <div className="holdings">
           <div>
             <span className="kicker">Shielded</span>
-            <strong>{shielded.ready ? strk(shielded.get(STRK)) : "—"} STRK</strong>
+            <strong>{shielded.ready ? quote(shielded.get(QUOTE)) : "—"} {QUOTE_SYMBOL}</strong>
+            {!QUOTE_IS_STRK && <strong>{shielded.ready ? strk(shieldedStrk) : "—"} STRK</strong>}
             <strong>{shielded.ready ? compact(shielded.get(token.address)) : "—"} ${token.symbol}</strong>
           </div>
           <div>
             <span className="kicker">Wallet</span>
-            <strong>{strk(walletStrk.balance)} STRK</strong>
+            <strong>{quote(walletQuote.balance)} {QUOTE_SYMBOL}</strong>
             <strong>{compact(walletToken.balance)} ${token.symbol}</strong>
           </div>
         </div>

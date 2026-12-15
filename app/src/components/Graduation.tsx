@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import { EXPLORER, LAUNCHPAD, MIGRATOR } from "@/lib/config";
+import { EXPLORER, LAUNCHPAD, LP_RESERVE, MIGRATOR, QUOTE_SYMBOL } from "@/lib/config";
 import { hex } from "@/lib/felt";
-import { strk } from "@/lib/format";
+import { compact, quote } from "@/lib/format";
 import { readGraduation } from "@/lib/rpc";
 import type { TokenRow } from "@/lib/types";
 import { submit } from "@/state/jobs";
@@ -26,7 +26,7 @@ export function Graduation({ token, onSettled }: { token: TokenRow; onSettled: (
       <div className="graduation">
         <span className="stamp done small">Curve complete</span>
         <p>
-          The bonding curve is complete. {strk(BigInt(token.realQuote))} STRK and 200M tokens are ready to seed an Ekubo pool.
+          The bonding curve is complete. {quote(BigInt(token.realQuote))} {QUOTE_SYMBOL} and {compact(LP_RESERVE)} tokens are ready to seed an Ekubo pool.
           Anyone can trigger graduation; the liquidity is locked for good once it lands.
         </p>
         <button

@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { VIRTUAL_TOKENS } from "@/lib/config";
+import { QUOTE_DECIMALS, QUOTE_SYMBOL, VIRTUAL_TOKENS } from "@/lib/config";
 import { livePrice, spotPrice } from "@/lib/curve";
-import { compact, date, price, strk } from "@/lib/format";
+import { compact, date, price, quote } from "@/lib/format";
 import type { TokenRow, TradeRow } from "@/lib/types";
 
 const FRAMES = [
@@ -39,9 +39,9 @@ function toCandles(open: number, trades: TradeRow[], frame: number): Candle[] {
     c.h = Math.max(c.h, p);
     c.l = Math.min(c.l, p);
     c.c = p;
-    const quote = Number(BigInt(tr.quote)) / 1e18;
-    if (tr.isBuy) c.buys += quote;
-    else c.sells += quote;
+    const amount = Number(BigInt(tr.quote)) / 10 ** QUOTE_DECIMALS;
+    if (tr.isBuy) c.buys += amount;
+    else c.sells += amount;
     c.n += 1;
     prev = p;
   }
@@ -221,14 +221,14 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
               L {price(h.l)} · C <span className={h.c >= h.o ? "buy" : "sell"}>{price(h.c)}</span>
             </div>
             <div className="muted">
-              {h.n} trade{h.n === 1 ? "" : "s"} · {strk(BigInt(Math.round((h.buys + h.sells) * 1e6)) * 10n ** 12n)} STRK
+              {h.n} trade{h.n === 1 ? "" : "s"} · {quote(BigInt(Math.round((h.buys + h.sells) * 10 ** QUOTE_DECIMALS)))} {QUOTE_SYMBOL}
             </div>
           </div>
         )}
       </div>
       {graduated && (
         <p className="chart-note">
-          Candles show the bonding curve. The marked line is the token&apos;s price in its Ekubo pool now, {compact(Number(now) * 1e9)} STRK market cap.
+          Candles show the bonding curve. The marked line is the token&apos;s price in its Ekubo pool now, {compact(Number(now) * 1e9)} {QUOTE_SYMBOL} market cap.
         </p>
       )}
     </div>

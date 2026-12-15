@@ -1,6 +1,6 @@
-import { EXPLORER } from "@/lib/config";
+import { EXPLORER, QUOTE_SYMBOL } from "@/lib/config";
 import { spotPrice } from "@/lib/curve";
-import { ago, compact, price, strk } from "@/lib/format";
+import { ago, compact, price, quote } from "@/lib/format";
 import type { TradeRow } from "@/lib/types";
 import { Party } from "./Redacted";
 
@@ -15,7 +15,7 @@ export function Tape({ trades, now }: { trades: TradeRow[]; now: number }) {
           <th>When</th>
           <th>Side</th>
           <th className="num">Tokens</th>
-          <th className="num">STRK</th>
+          <th className="num">{QUOTE_SYMBOL}</th>
           <th className="num">Price after</th>
           <th>Wallet</th>
           <th className="num">Tx</th>
@@ -31,7 +31,7 @@ export function Tape({ trades, now }: { trades: TradeRow[]; now: number }) {
               <span className={`side ${t.isBuy ? "buy" : "sell"}`}>{t.isBuy ? "Buy" : "Sell"}</span>
             </td>
             <td className="num">{compact(BigInt(t.tokens))}</td>
-            <td className="num">{strk(BigInt(t.quote))}</td>
+            <td className="num">{quote(BigInt(t.quote))}</td>
             <td className="num">
               {price(spotPrice({ virtualQuote: BigInt(t.virtualQuote), virtualTokens: BigInt(t.virtualTokens) }))}
             </td>

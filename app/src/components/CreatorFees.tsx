@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { privateClaim, publicClaim } from "@/lib/actions";
 import { commitAt, downloadSeed, keyAt, readSeedFile, storedSeed, storeSeed } from "@/lib/creatorKey";
 import { sameAddress } from "@/lib/felt";
-import { strk } from "@/lib/format";
+import { QUOTE_SYMBOL } from "@/lib/config";
+import { quote } from "@/lib/format";
 import { readCreatorFees } from "@/lib/rpc";
 import type { TokenRow } from "@/lib/types";
 import { submit } from "@/state/jobs";
@@ -79,11 +80,11 @@ export function CreatorFees({ token }: { token: TokenRow }) {
       <dl className="receipt">
         <div>
           <dt>Earned so far</dt>
-          <dd>{strk(BigInt(token.creatorEarned), 4)} STRK</dd>
+          <dd>{quote(BigInt(token.creatorEarned), 4)} {QUOTE_SYMBOL}</dd>
         </div>
         <div>
           <dt>Waiting to be claimed</dt>
-          <dd>{chain ? `${strk(owed, 4)} STRK` : "…"}</dd>
+          <dd>{chain ? `${quote(owed, 4)} ${QUOTE_SYMBOL}` : "…"}</dd>
         </div>
       </dl>
 

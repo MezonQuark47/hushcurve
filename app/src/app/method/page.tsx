@@ -1,5 +1,18 @@
 import type { Metadata } from "next";
-import { EXPLORER, IS_DEPLOYED, LAUNCHPAD, MIGRATOR, POOL, STRK } from "@/lib/config";
+import {
+  CURVE_SUPPLY,
+  EXPLORER,
+  IS_DEPLOYED,
+  LAUNCHPAD,
+  LP_RESERVE,
+  MIGRATOR,
+  NETWORK_LABEL,
+  POOL,
+  QUOTE,
+  QUOTE_SYMBOL,
+} from "@/lib/config";
+import { GRADUATION_SURPLUS } from "@/lib/curve";
+import { compact } from "@/lib/format";
 
 export const metadata: Metadata = { title: "How it works" };
 
@@ -9,7 +22,7 @@ const ROWS = [
   ["Dev holdings", "Hidden", "The creator's tokens go into an encrypted note, so there is no dev wallet to track."],
   ["Trade size and price", "Public", "Open notes carry their amount in plaintext. The curve state is a public contract."],
   ["Volume, market cap, curve progress", "Public", "Everything a chart needs is public."],
-  ["Shielding STRK", "Public", "Shielding shows your address and the amount, once. Trading from the pool does not."],
+  ["Shielding funds", "Public", "Shielding shows your address and the amount, once. Trading from the pool does not."],
   ["Unshielding", "Public", "The destination address and amount are visible."],
 ];
 
@@ -45,12 +58,12 @@ export default function MethodPage() {
 
       <h2>A private trade, step by step</h2>
       <p>
-        Your wallet builds a STRK20 transaction with three actions: withdraw STRK from your notes to the launchpad, open an
+        Your wallet builds a STRK20 transaction with three actions: withdraw {QUOTE_SYMBOL} from your notes to the launchpad, open an
         empty note for the token you are buying, and call the launchpad. The wallet proves it, a relayer submits it, and the
         pool runs it in one go.
       </p>
       <figure className="flow">
-        <svg viewBox="0 0 760 170" role="img" aria-label="Pool sends STRK to the launchpad, which sends tokens back into an open note">
+        <svg viewBox="0 0 760 170" role="img" aria-label={`Pool sends ${QUOTE_SYMBOL} to the launchpad, which sends tokens back into an open note`}>
           <defs>
             <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
               <path d="M0 0 L10 5 L0 10 z" fill="var(--ink)" />
@@ -74,7 +87,7 @@ export default function MethodPage() {
           <text x="208" y="74" textAnchor="middle" className="label">proof + relayer</text>
 
           <line x1="408" y1="70" x2="607" y2="70" stroke="var(--ink)" strokeWidth="1.5" markerEnd="url(#arrow)" />
-          <text x="509" y="60" textAnchor="middle" className="label">STRK in</text>
+          <text x="509" y="60" textAnchor="middle" className="label">{QUOTE_SYMBOL} in</text>
 
           <line x1="610" y1="104" x2="411" y2="104" stroke="var(--ink)" strokeWidth="1.5" markerEnd="url(#arrow)" />
           <text x="509" y="124" textAnchor="middle" className="label">tokens into your open note</text>
@@ -92,8 +105,8 @@ export default function MethodPage() {
 
       <h2>The bonding curve</h2>
       <p>
-        Every token has one billion supply. 800 million are sold along a constant-product curve over virtual reserves; the
-        other 200 million wait for graduation.
+        Every token has one billion supply. {compact(CURVE_SUPPLY)} are sold along a constant-product curve over virtual reserves; the
+        other {compact(LP_RESERVE)} wait for graduation.
       </p>
       <p>
         Each trade pays 1%. As on Pons, 70% of that goes to the token&apos;s creator and 30% to Hushcurve: 0.7% and 0.3%
@@ -111,11 +124,14 @@ export default function MethodPage() {
 
       <h2>Graduation</h2>
       <p>
-        When the last curve token is bought, trading stops and anyone can graduate the token. The 200 million reserved
-        tokens go into a single full-range Ekubo position with the STRK that matches the curve&apos;s last price, so the
-        pool opens exactly where the curve stopped. The curve raises slightly more than that; the difference is split
-        70/30 like a fee. The migrator holding the position has no way to withdraw it, so the liquidity is locked for
-        good. The pool&apos;s 1% fee keeps paying out: on the STRK side 70% to the creator and 30% to Hushcurve, and the
+        When the last curve token is bought, trading stops and anyone can graduate the token. The {compact(LP_RESERVE)} reserved
+        tokens go into a single full-range Ekubo position with the {QUOTE_SYMBOL} that matches the curve&apos;s last price, so the
+        pool opens where the curve stopped.{" "}
+        {GRADUATION_SURPLUS
+          ? "The curve raises slightly more than that; the difference is split 70/30 like a fee."
+          : "The curve raises just under what that takes, so every unit it raised goes into the pool."}
+        {" "}The migrator holding the position has no way to withdraw it, so the liquidity is locked for
+        good. The pool&apos;s 1% fee keeps paying out: on the {QUOTE_SYMBOL} side 70% to the creator and 30% to Hushcurve, and the
         token side is burned.
       </p>
       <p>
@@ -132,7 +148,7 @@ export default function MethodPage() {
       <h2>Wallets</h2>
       <p>
         Private trades need a wallet that holds STRK20 notes and generates the proofs itself. Ready does this today and is what
-        Hushcurve is built around: it registers your viewing key, shields STRK, proves each trade and hands it to a relayer.
+        Hushcurve is built around: it registers your viewing key, shields your funds, proves each trade and hands it to a relayer.
         The relayer charges a small fee from your shielded STRK, about 2 STRK per trade on Sepolia. Xverse speaks the same
         API but registers from its own screen. Any other Starknet wallet can still trade publicly.
       </p>
@@ -145,7 +161,7 @@ export default function MethodPage() {
           Snipers do not need your identity to front-run a launch. The anti-snipe fee makes it expensive, not impossible; a
           sealed opening auction is on the roadmap.
         </li>
-        <li>This deployment is on Sepolia and has not been audited.</li>
+        <li>This deployment is on {NETWORK_LABEL} and has not been audited.</li>
       </ul>
 
       <h2>Contracts</h2>
@@ -169,9 +185,9 @@ export default function MethodPage() {
           {POOL}
         </a>
         <br />
-        Quote token (STRK):{" "}
-        <a href={`${EXPLORER}/contract/${STRK}`} target="_blank" rel="noreferrer">
-          {STRK}
+        Quote token ({QUOTE_SYMBOL}):{" "}
+        <a href={`${EXPLORER}/contract/${QUOTE}`} target="_blank" rel="noreferrer">
+          {QUOTE}
         </a>
       </p>
     </article>
