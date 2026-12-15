@@ -5,7 +5,8 @@ import { Redacted } from "@/components/Redacted";
 import { Sigil } from "@/components/Sigil";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { privateLaunch, publicLaunch } from "@/lib/actions";
-import { BPS, CURVE_SUPPLY, IS_DEPLOYED, RELAYER_FEE, STRK, VIRTUAL_TOKENS } from "@/lib/config";
+import { BPS, CURVE_SUPPLY, IS_DEPLOYED, MAX_DEV_BUY, RELAYER_FEE, STRK, VIRTUAL_TOKENS } from "@/lib/config";
+import { commitAt, downloadSeed, newSeed, storeSeed } from "@/lib/creatorKey";
 import { quoteBuy } from "@/lib/curve";
 import { randomSalt } from "@/lib/felt";
 import { cidOf, MAX_IMAGE_BYTES } from "@/lib/images";
@@ -88,6 +89,14 @@ export default function LaunchPage() {
     );
   }, [config, quoteIn]);
 
+  // The most STRK a dev buy can spend before it passes 5% of supply.
+  const maxDevBuy = useMemo(() => {
+    if (!config) return null;
+    const vq = config.initialVirtualQuote;
+    const net = (MAX_DEV_BUY * vq + (VIRTUAL_TOKENS - MAX_DEV_BUY) - 1n) / (VIRTUAL_TOKENS - MAX_DEV_BUY);
+    return (net * BPS) / (BPS - config.feeBps);
+  }, [config]);
+
   const available = route === "private" ? shielded.get(STRK) : wallet.balance;
   const problems = [
     !cleanName && "Give it a name.",
@@ -96,7 +105,9 @@ export default function LaunchPage() {
     byteLength(cleanSymbol) > 12 && "Tickers stop at 12 bytes.",
     image && !cidOf(image) && "Images are IPFS only: upload one, or paste an ipfs:// link.",
     route === "private" && quoteIn === 0n && "A private launch needs a dev buy. Your tokens go into a shielded note only you can spend.",
-    fill?.completes && "That dev buy would buy out the whole curve. Use a smaller amount.",
+    fill &&
+      fill.tokensOut > MAX_DEV_BUY &&
+      `A dev buy stops at 5% of supply (50M tokens)${maxDevBuy ? `, about ${strk(maxDevBuy)} STRK` : ""}.`,
     address && quoteIn > available && (route === "private" ? "Not enough shielded STRK. Shield some on the Private balance page." : "Not enough STRK in your wallet."),
     address &&
       route === "private" &&
@@ -112,13 +123,21 @@ export default function LaunchPage() {
     setBusy(true);
     const minOut = fill ? (fill.tokensOut * (BPS - 200n)) / BPS : 0n;
     const input = { name: cleanName, symbol: cleanSymbol, image: image.trim(), salt, quoteIn, minOut };
+    let creatorCommit = "0x0";
+    if (route === "private") {
+      // The key to this token's creator fees. It is kept in this browser; if the browser
+      // refuses, the file is handed over right away instead.
+      const seed = newSeed();
+      if (!storeSeed(predicted, seed)) downloadSeed(predicted, cleanSymbol, seed);
+      creatorCommit = commitAt(seed, 0);
+    }
     const ok =
       route === "private"
-        ? await submit(`Launch $${cleanSymbol}`, {
+        ? await submit(`Launch ${cleanSymbol}`, {
             kind: "private",
-            actions: privateLaunch({ ...input, predicted, recipient: address }),
+            actions: privateLaunch({ ...input, predicted, recipient: address, creatorCommit }),
           })
-        : await submit(`Launch $${cleanSymbol}`, { kind: "public", calls: publicLaunch(input) });
+        : await submit(`Launch ${cleanSymbol}`, { kind: "public", calls: publicLaunch(input) });
     setBusy(false);
     if (ok) router.push(`/t/${predicted}?new=1`);
   }
@@ -248,6 +267,10 @@ export default function LaunchPage() {
             <dt>Creator</dt>
             <dd>{route === "private" ? <Redacted chars={10} thin /> : address ? shortAddress(address) : "your wallet"}</dd>
           </div>
+          <div title="70% of the 1% trading fee, fixed in the contract. Private creators claim into a shielded note.">
+            <dt>Your creator fee</dt>
+            <dd>0.7% of every trade</dd>
+          </div>
         </dl>
 
         <div className="reveals">
@@ -262,7 +285,9 @@ export default function LaunchPage() {
           <div style={{ gridColumn: "1 / -1" }}>
             <h4>Anti-snipe</h4>
             <p style={{ margin: 0, color: "var(--ink-2)" }}>
-              Your dev buy pays the normal 1% fee. Everyone else pays 25% at launch, falling to 1% over the first minute.
+              {config
+                ? `Your dev buy pays the normal ${Number(config.feeBps) / 100}% fee and stops at 5% of supply. Everyone else pays ${Number(config.snipeStartBps) / 100}% at launch, falling to ${Number(config.feeBps) / 100}% over ${config.snipeWindow} seconds, and one order can take at most 5.5% of supply in that time.`
+                : "Your dev buy pays the normal fee. Trades right after launch pay a falling anti-snipe fee."}
             </p>
           </div>
           <div>

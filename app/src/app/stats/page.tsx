@@ -20,6 +20,7 @@ export default function StatsPage() {
   const trades = tokens.reduce((n, t) => n + t.trades, 0);
   const viaPool = tokens.reduce((n, t) => n + t.privateTrades, 0);
   const volume = tokens.reduce((n, t) => n + BigInt(t.volume), 0n);
+  const toCreators = tokens.reduce((n, t) => n + BigInt(t.creatorEarned), 0n);
   const graduated = tokens.filter((t) => t.phase === "graduated").length;
   const circulating = tokens.reduce((n, t) => n + (CURVE_SUPPLY - BigInt(t.tokensLeft)), 0n);
   const held = tokens.reduce((n, t) => n + BigInt(t.poolHeld ?? "0"), 0n);
@@ -50,10 +51,10 @@ export default function StatsPage() {
         />
         <Figure label="Graduated" value={String(graduated)} note="tokens with liquidity locked in Ekubo" />
         <Figure
-          label="Protocol fees"
-          value={config ? strk(config.fees, 2) : "—"}
+          label="Earned by creators"
+          value={strk(toCreators, 2)}
           unit="STRK"
-          note="accrued and not yet withdrawn"
+          note={`0.7% of every trade. Hushcurve's 0.3%: ${config ? strk(config.fees, 2) : "—"} STRK not yet withdrawn`}
         />
       </section>
 

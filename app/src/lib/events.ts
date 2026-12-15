@@ -6,6 +6,7 @@ export const SELECTORS = {
   trade: hash.getSelectorFromName("Trade"),
   completed: hash.getSelectorFromName("Completed"),
   graduated: hash.getSelectorFromName("Graduated"),
+  creatorFeesAdded: hash.getSelectorFromName("CreatorFeesAdded"),
 };
 
 type Raw = { keys: string[]; data: string[]; block_number?: number; transaction_hash: string };
@@ -38,13 +39,21 @@ export type TradeEvent = {
   virtualTokens: bigint;
   tokensLeft: bigint;
   timestamp: number;
+  /** Part of `fee` that went to the creator. Zero on launchpads before v3. */
+  creatorFee: bigint;
   tx: string;
   block: number;
 };
 
-export type PhaseEvent = { kind: "completed" | "graduated"; token: string; block: number };
+export type PhaseEvent = { kind: "completed"; token: string; block: number };
+/** `creatorFee`: the creator's share of what the curve raised beyond the pool's opening price. */
+export type GraduatedEvent = { kind: "graduated"; token: string; creatorFee: bigint; block: number };
+/** The creator's share of a graduated pool's Ekubo fees. */
+export type CreatorFeesEvent = { kind: "creatorFees"; token: string; amount: bigint; block: number };
 
-export type LaunchpadEvent = LaunchedEvent | TradeEvent | PhaseEvent;
+export type LaunchpadEvent = LaunchedEvent | TradeEvent | PhaseEvent | GraduatedEvent | CreatorFeesEvent;
+
+const CREATOR_SHARE = 7000n;
 
 const is = (a: string, b: string) => BigInt(a) === BigInt(b);
 const big = (v: string) => BigInt(v);
@@ -72,6 +81,7 @@ export function decodeEvent(e: Raw): LaunchpadEvent | null {
       virtualTokens: big(d[7]),
       tokensLeft: big(d[8]),
       timestamp: Number(big(d[9])),
+      creatorFee: d[10] === undefined ? 0n : big(d[10]),
       tx: e.transaction_hash,
       block,
     };
@@ -99,6 +109,10 @@ export function decodeEvent(e: Raw): LaunchpadEvent | null {
   }
 
   if (is(selector, SELECTORS.completed)) return { kind: "completed", token, block };
-  if (is(selector, SELECTORS.graduated)) return { kind: "graduated", token, block };
+  if (is(selector, SELECTORS.graduated)) {
+    const remainder = d[3] === undefined ? 0n : big(d[3]);
+    return { kind: "graduated", token, creatorFee: (remainder * CREATOR_SHARE) / 10_000n, block };
+  }
+  if (is(selector, SELECTORS.creatorFeesAdded)) return { kind: "creatorFees", token, amount: big(d[0]), block };
   return null;
 }

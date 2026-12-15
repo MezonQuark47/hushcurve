@@ -8,16 +8,16 @@ import { encodeByteArray, hex, u256 } from "./felt";
 export type Strk20Action = STRK20_ACTION;
 
 // The wallet swaps these literals for real values while assembling the transaction.
-const NOTE_0 = "${openNoteIds[0]}";
+export const NOTE_0 = "${openNoteIds[0]}";
 
-const ACTION = { launch: "0x0", buy: "0x1", sell: "0x2" } as const;
+const ACTION = { launch: "0x0", buy: "0x1", sell: "0x2", claim: "0x3" } as const;
 
 /**
  * Ready validates every felt against the spec pattern, which forbids leading zeros
  * (0x05a9… is rejected with INVALID_REQUEST_PAYLOAD, 0x5a9… is fine). Addresses are
  * stored zero-padded everywhere else, so everything is canonicalised on the way out.
  */
-function canonical(actions: Strk20Action[]): Strk20Action[] {
+export function canonical(actions: Strk20Action[]): Strk20Action[] {
   const felt = (v: string) => (v.startsWith("0x") ? hex(BigInt(v)) : v);
   return actions.map((a) => {
     const out: Record<string, unknown> = { ...a };
@@ -77,13 +77,30 @@ function launchArgs(l: LaunchInput): string[] {
   ];
 }
 
-/** `predicted` is the token's address before it exists; the creator's note is opened on it. */
-export function privateLaunch(l: LaunchInput & { predicted: string; recipient: string }): Strk20Action[] {
+/**
+ * `predicted` is the token's address before it exists; the creator's note is opened on it.
+ * `creatorCommit` is the hash of the key that will unlock the creator's first fee claim.
+ */
+export function privateLaunch(
+  l: LaunchInput & { predicted: string; recipient: string; creatorCommit: string },
+): Strk20Action[] {
   return canonical([
     { type: "withdraw", token: STRK, amount: hex(l.quoteIn), recipient: LAUNCHPAD },
     { type: "transfer", token: l.predicted, amount: "OPEN", recipient: l.recipient },
-    { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.launch, ...launchArgs(l), NOTE_0] },
+    { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.launch, ...launchArgs(l), NOTE_0, l.creatorCommit] },
   ]);
+}
+
+/** A private creator collects their fees into a fresh STRK note. Nothing is withdrawn. */
+export function privateClaim(p: { token: string; key: string; nextCommit: string; recipient: string }): Strk20Action[] {
+  return canonical([
+    { type: "transfer", token: STRK, amount: "OPEN", recipient: p.recipient },
+    { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.claim, p.token, p.key, p.nextCommit, NOTE_0] },
+  ]);
+}
+
+export function publicClaim(token: string): Call[] {
+  return [{ contractAddress: LAUNCHPAD, entrypoint: "claim_creator_fees", calldata: [token] }];
 }
 
 /** Wallet API 0.10.5 adds `register`; starknet.js 10.8 does not type it yet. Must be sent alone. */

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { hiddenShare } from "@/components/Board";
+import { CreatorFees } from "@/components/CreatorFees";
 import { useFeedContext } from "@/components/FeedProvider";
 import { PriceChart } from "@/components/PriceChart";
 import { Party } from "@/components/Redacted";
@@ -132,13 +133,16 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
           </div>
           <Tape trades={trades} now={now} />
         </div>
-        <TradePanel
-          token={token}
-          onSettled={() => {
-            void refresh();
-            void refreshFeed();
-          }}
-        />
+        <div className="side-col">
+          <TradePanel
+            token={token}
+            onSettled={() => {
+              void refresh();
+              void refreshFeed();
+            }}
+          />
+          <CreatorFees token={token} />
+        </div>
       </section>
     </>
   );

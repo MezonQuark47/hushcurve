@@ -12,6 +12,7 @@ export const RPC_URLS = [
 export const LAUNCHPAD = deployment.launchpad;
 export const MIGRATOR = deployment.migrator;
 export const TOKEN_CLASS = deployment.tokenClass;
+export const SWAP_HELPER = deployment.swapHelper;
 export const LAUNCHPAD_FROM_BLOCK = deployment.fromBlock;
 export const IS_DEPLOYED = BigInt(deployment.launchpad) !== 0n;
 
@@ -29,6 +30,12 @@ export const CURVE_SUPPLY = 8n * 10n ** 26n;
 export const LP_RESERVE = 2n * 10n ** 26n;
 export const VIRTUAL_TOKENS = 1073n * 10n ** 24n;
 export const BPS = 10_000n;
+/** The creator's share of the trading fee, fixed in the launchpad (as on Pons). */
+export const CREATOR_SHARE_BPS = 7000n;
+/** The creator's buy in the launch transaction stops at 5% of supply. */
+export const MAX_DEV_BUY = 5n * 10n ** 25n;
+/** While the opening tax runs, one order stops at 5.5% of supply. */
+export const MAX_EARLY_BUY = 55n * 10n ** 24n;
 
 /** What Ready's relayer took from the shielded STRK balance on every private order so far. */
 export const RELAYER_FEE = 2n * ONE;

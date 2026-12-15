@@ -26,6 +26,8 @@ export type TokenRow = {
   dexPrice: number | null;
   /** Curve volume over the last 24 hours, for the trending sort. */
   volume24h: string;
+  /** Everything this token has earned its creator so far, claimed or not. */
+  creatorEarned: string;
 };
 
 export type TradeRow = {

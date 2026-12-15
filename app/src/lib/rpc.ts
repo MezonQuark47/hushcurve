@@ -80,6 +80,12 @@ export async function readConfig(): Promise<OnChainConfig> {
   };
 }
 
+/** Quote waiting for this token's creator, and how many private claims they have made. */
+export async function readCreatorFees(token: string): Promise<{ owed: bigint; claims: number }> {
+  const [owed, claims] = await Promise.all([call(LAUNCHPAD, "creator_fees", [token]), call(LAUNCHPAD, "creator_claims", [token])]);
+  return { owed: BigInt(owed[0]), claims: Number(claims[0]) };
+}
+
 /** What a trade on this curve pays right now, opening tax included. */
 export async function readFeeBps(token: string): Promise<bigint> {
   const r = await call(LAUNCHPAD, "current_fee_bps", [token]);

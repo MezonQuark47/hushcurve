@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
-import { BPS, RELAYER_FEE, STRK } from "@/lib/config";
+import { BPS, MAX_EARLY_BUY, RELAYER_FEE, STRK } from "@/lib/config";
 import { afterBuy, afterSell, feeAt, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
 import { compact, fromUnits, percent, strk, toUnits } from "@/lib/format";
 import { readConfig, readCurve, readFeeBps, type OnChainConfig } from "@/lib/rpc";
@@ -110,7 +110,9 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
     shielded.ready &&
     !overBalance &&
     (side === "buy" ? (spending ?? 0n) + RELAYER_FEE > shieldedStrk : shieldedStrk < RELAYER_FEE);
-  const canSubmit = trading && !!preview && !busy && !overBalance && !relayerShort;
+  // The launchpad refuses single orders above 5.5% of supply while the opening tax runs.
+  const overEarlyCap = trading && inOpening && side === "buy" && !!preview && preview.out > MAX_EARLY_BUY;
+  const canSubmit = trading && !!preview && !busy && !overBalance && !relayerShort && !overEarlyCap;
   const outUnit = side === "buy" ? `$${token.symbol}` : "STRK";
   const inUnit = side === "buy" ? "STRK" : `$${token.symbol}`;
 
@@ -208,7 +210,7 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
       {trading && inOpening && (
         <p className="opening">
           <b>Anti-snipe fee {(Number(feeBps) / 100).toFixed(1)}%</b> falling to {Number(baseFee) / 100}% in{" "}
-          {Math.max(0, Math.ceil(opensAt - now))}s. Trades in the first minute after launch pay extra.
+          {Math.max(0, Math.ceil(opensAt - now))}s. Right after launch, trades pay extra and one order can take at most 5.5% of supply.
         </p>
       )}
 
@@ -274,7 +276,7 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
             <dt>You receive</dt>
             <dd>{preview ? `${side === "buy" ? compact(preview.out) : strk(preview.out, 4)} ${outUnit}` : "—"}</dd>
           </div>
-          <div>
+          <div title="0.7% of every trade goes to the token's creator, 0.3% to Hushcurve. Any anti-snipe fee above that goes to Hushcurve.">
             <dt>Fee</dt>
             <dd>{preview ? `${strk(preview.fee, 4)} STRK (${(Number(feeBps) / 100).toFixed(feeBps % 100n ? 1 : 0)}%)` : `${Number(feeBps) / 100}%`}</dd>
           </div>
@@ -330,10 +332,13 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
           </p>
         )}
 
+        {overEarlyCap && (
+          <p className="warn">Until the anti-snipe fee is over, one order can buy at most 5.5% of supply (55M tokens).</p>
+        )}
         {notice && <p className="warn">{notice}</p>}
 
         <button className="btn wide" onClick={send} disabled={address ? !canSubmit : false}>
-          {!address ? "Connect wallet" : busy ? "Submitting…" : side === "buy" ? `Buy $${token.symbol}` : `Sell $${token.symbol}`}
+          {!address ? "Connect wallet" : busy ? "Submitting…" : side === "buy" ? `Buy ${token.symbol}` : `Sell ${token.symbol}`}
         </button>
 
         </>

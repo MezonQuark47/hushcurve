@@ -22,6 +22,7 @@ type TokenAcc = {
   lastTradeAt: number | null;
   poolHeld: bigint | null;
   dexPrice: number | null;
+  creatorEarned: bigint;
 };
 
 type Index = {
@@ -101,7 +102,7 @@ async function pull(p: RpcProvider) {
     index.syncedAt = Date.now();
     return;
   }
-  const keys = [[SELECTORS.launched, SELECTORS.trade, SELECTORS.completed, SELECTORS.graduated]];
+  const keys = [[SELECTORS.launched, SELECTORS.trade, SELECTORS.completed, SELECTORS.graduated, SELECTORS.creatorFeesAdded]];
 
   for (let from = index.nextBlock; from <= latest; from += BLOCK_SPAN) {
     const to = Math.min(latest, from + BLOCK_SPAN - 1);
@@ -161,6 +162,7 @@ function fold(event: LaunchpadEvent) {
       lastTradeAt: null,
       poolHeld: null,
       dexPrice: null,
+      creatorEarned: 0n,
     });
     return;
   }
@@ -176,10 +178,16 @@ function fold(event: LaunchpadEvent) {
     if (event.private) acc.privateTrades += 1;
     acc.volume += event.quote;
     acc.lastTradeAt = event.timestamp;
+    acc.creatorEarned += event.creatorFee;
     index.trades.push(event);
     return;
   }
 
+  if (event.kind === "creatorFees") {
+    acc.creatorEarned += event.amount;
+    return;
+  }
+  if (event.kind === "graduated") acc.creatorEarned += event.creatorFee;
   acc.phase = event.kind === "completed" ? "complete" : "graduated";
 }
 
@@ -223,6 +231,7 @@ function tokenRow(address: string, acc: TokenAcc): TokenRow {
     lastTradeAt: acc.lastTradeAt,
     poolHeld: acc.poolHeld === null ? null : acc.poolHeld.toString(),
     dexPrice: acc.dexPrice,
+    creatorEarned: acc.creatorEarned.toString(),
     volume24h: volumeSince(address, Date.now() / 1000 - 86_400).toString(),
   };
 }

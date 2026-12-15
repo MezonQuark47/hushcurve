@@ -15,6 +15,8 @@ const out = {
   network: d.network,
   launchpad: d.launchpad,
   migrator: d.migrator ?? "0x0",
+  swapHelper: d.swapHelper ?? "0x0",
+  previousMigrator: d.previousMigrator ?? "0x0",
   fromBlock,
   tokenClass: d.tokenClass,
   launchpadClass: d.launchpadClass,
