@@ -58,7 +58,7 @@ export default function VaultPage() {
   const setup = (
     <Setup
       walletStrk={walletStrk.balance}
-      shieldedStrk={shielded.get(STRK)}
+      shieldedStrk={shielded.ready ? shielded.get(STRK) : null}
       onRegistered={() => void shielded.refresh()}
     />
   );
@@ -120,7 +120,7 @@ export default function VaultPage() {
                   <span className="name">Starknet Token</span>
                 </span>
               </td>
-              <td className="num">{strk(shielded.get(STRK), 4)} STRK</td>
+              <td className="num">{shielded.ready ? `${strk(shielded.get(STRK), 4)} STRK` : "—"}</td>
             </tr>
             {held.map((t) => (
               <tr key={t.address}>
@@ -138,6 +138,11 @@ export default function VaultPage() {
           </tbody>
         </table>
         {shielded.error && <p className="warn" style={{ marginTop: 14 }}>{shielded.error}</p>}
+        {!shielded.ready && !shielded.error && (
+          <p className="muted" style={{ fontSize: 13, marginTop: 14 }}>
+            Waiting for your wallet. If Ready is locked, unlock it to see your shielded balances.
+          </p>
+        )}
       </div>
 
       <div className="vault-forms">

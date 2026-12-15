@@ -108,7 +108,10 @@ export default function LaunchPage() {
     fill &&
       fill.tokensOut > MAX_DEV_BUY &&
       `A dev buy stops at 5% of supply (50M tokens)${maxDevBuy ? `, about ${strk(maxDevBuy)} STRK` : ""}.`,
-    address && quoteIn > available && (route === "private" ? "Not enough shielded STRK. Shield some on the Private balance page." : "Not enough STRK in your wallet."),
+    address &&
+      (route === "public" || shielded.ready) &&
+      quoteIn > available &&
+      (route === "private" ? "Not enough shielded STRK. Shield some on the Private balance page." : "Not enough STRK in your wallet."),
     address &&
       route === "private" &&
       shielded.ready &&

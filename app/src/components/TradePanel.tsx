@@ -101,7 +101,9 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
 
   const trading = token.phase === "trading";
   const spending = preview ? preview.spend : units;
-  const overBalance = spending !== null && address !== null && spending > available;
+  // A locked wallet does not answer for shielded balances; unknown is not the same as empty.
+  const balanceKnown = route === "public" || shielded.ready;
+  const overBalance = balanceKnown && spending !== null && address !== null && spending > available;
   // Ready's relayer is paid from shielded STRK, so a private order that uses all of it cannot go out.
   const shieldedStrk = shielded.get(STRK);
   const relayerShort =
@@ -348,8 +350,8 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
         <div className="holdings">
           <div>
             <span className="kicker">Shielded</span>
-            <strong>{strk(shielded.get(STRK))} STRK</strong>
-            <strong>{compact(shielded.get(token.address))} ${token.symbol}</strong>
+            <strong>{shielded.ready ? strk(shielded.get(STRK)) : "—"} STRK</strong>
+            <strong>{shielded.ready ? compact(shielded.get(token.address)) : "—"} ${token.symbol}</strong>
           </div>
           <div>
             <span className="kicker">Wallet</span>

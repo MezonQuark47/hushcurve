@@ -71,7 +71,8 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
   const out = quote && quote.request === request ? quote.out : null;
   const available =
     route === "private" ? shielded.get(tokenIn) : side === "buy" ? walletStrk.balance : walletToken.balance;
-  const overBalance = units !== null && address !== null && units > available;
+  const balanceKnown = route === "public" || shielded.ready;
+  const overBalance = balanceKnown && units !== null && address !== null && units > available;
   // Ready's relayer is paid from shielded STRK, so a private order that uses all of it cannot go out.
   const shieldedStrk = shielded.get(STRK);
   const relayerShort =
@@ -240,8 +241,8 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
         <div className="holdings">
           <div>
             <span className="kicker">Shielded</span>
-            <strong>{strk(shieldedStrk)} STRK</strong>
-            <strong>{compact(heldShielded)} ${token.symbol}</strong>
+            <strong>{shielded.ready ? strk(shieldedStrk) : "—"} STRK</strong>
+            <strong>{shielded.ready ? compact(heldShielded) : "—"} ${token.symbol}</strong>
           </div>
           <div>
             <span className="kicker">Wallet</span>

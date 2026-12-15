@@ -25,7 +25,8 @@ export function useReadyInstalled(): boolean {
 type Step = { title: string; body: React.ReactNode; done: boolean; action?: React.ReactNode };
 
 /** The path from nothing to a first private order, checked off as the user goes. */
-export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: bigint; shieldedStrk: bigint; onRegistered: () => void }) {
+/** `shieldedStrk` is null while the wallet has not answered, which is not the same as zero. */
+export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: bigint; shieldedStrk: bigint | null; onRegistered: () => void }) {
   const { address, chainId, registered, wallet, openPicker, switchToSepolia, switching } = useWallet();
   const installed = useReadyInstalled();
   const onSepolia = !!address && !onWrongNetwork(chainId);
@@ -67,7 +68,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
     {
       title: "Get test STRK",
       body: "Claim free Sepolia STRK from the Starknet faucet once a day. It has no value and covers gas and your first trades.",
-      done: walletStrk > 0n || shieldedStrk > 0n,
+      done: walletStrk > 0n || (shieldedStrk ?? 0n) > 0n,
       action: (
         <a className="btn small ghost" href={FAUCET_URL} target="_blank" rel="noreferrer">
           Open the faucet
@@ -77,7 +78,7 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
     {
       title: "Register and shield",
       body: "Register your viewing key (one public transaction), then shield STRK into the privacy pool. After that, your trades don't reveal your wallet.",
-      done: registered === true && shieldedStrk > 0n,
+      done: registered === true && (shieldedStrk ?? 0n) > 0n,
       action:
         registered === false ? (
           <button

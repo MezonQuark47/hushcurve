@@ -98,6 +98,11 @@ export function CreatorFees({ token }: { token: TokenRow }) {
             {busy ? "Claiming…" : privateCreator ? "Claim into a shielded note" : "Claim to my wallet"}
           </button>
           {privateCreator && strk20 === false && <p className="warn">Private claims need a STRK20 wallet such as Ready.</p>}
+          {privateCreator && (
+            <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>
+              The relayer takes about 2 STRK from your shielded balance for a private claim, so it pays to let fees add up.
+            </p>
+          )}
         </>
       )}
 
