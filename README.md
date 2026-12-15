@@ -137,15 +137,18 @@ PrivateSwap serves its graduated pools too. A curve taken all the way through th
 [$TIDE graduated](https://sepolia.voyager.online/tx/0x0461e0a9b2e96bb78835cbd6934b8b20324feef267c051c62bae3f1eeba101d9)
 into Ekubo position #11482.
 
-Private orders through the live Sepolia pool, placed from Ready against the first deployment
-(`0x01d10f…59d5`). Each was submitted by a relayer, and the trader's address does not appear anywhere in the
-transaction:
+Private orders through the live Sepolia pool, placed from Ready against the current launchpad. Each was submitted by
+a shared relayer, and the trader's address does not appear anywhere in the transaction:
 
 | | Transaction |
 |---|---|
-| Private launch ($WCAT, creator withheld) | [`0x0759…1826`](https://sepolia.voyager.online/tx/0x075930769d0ac3cc39cea742e64a1e07993b31a9f0f1416ab5a461f360d21826) |
-| Private buy ($QFOX, 5 STRK) | [`0x4d1e…4024`](https://sepolia.voyager.online/tx/0x4d1e9c7f6beb0dd7c5cf65786ade99eb41ac57fd4126761bb8024454f294024) |
-| Private sell ($QFOX, 20M) | [`0x04af…eab1`](https://sepolia.voyager.online/tx/0x04af2b47a693421439600ba2181cebcaa1dded11d50fd795e80a5833ee2eeab1) |
+| Private launch ($HPRB, creator withheld) | [`0x06a4…aec1`](https://sepolia.voyager.online/tx/0x06a40b297aef0e22fe1a537b9452732cb87b1dd9a02a90a1e7fea7731dfeaec1) |
+| Private buy ($QFOX, 1 STRK) | [`0x04f0…5e6c`](https://sepolia.voyager.online/tx/0x04f0cafa64f81da09b95fa3c3cec40534b74c92fc120977d34a4706e7f475e6c) |
+| Private sell ($QFOX, 7.06M) | [`0x04ec…b980`](https://sepolia.voyager.online/tx/0x04ecb43b898b7523f876f6664d8ce35939ea96964cf59f01e9e26045dae3b980) |
+| Private buy after graduation, through PrivateSwap and Ekubo ($TIDE, 1 STRK) | [`0x019d…92e1`](https://sepolia.voyager.online/tx/0x019dc11dc139d8afb732a5ba37e25497c8851f7a4777caf1d29264a2eff492e1) |
+| Private creator-fee claim into a note ($HPRB) | [`0x00ef…6df2`](https://sepolia.voyager.online/tx/0x00efd97bf19151869852bc6a5676c2413cd7b2eda209d9d0232dad8984cf6df2) |
+| Graduation at the curve's last price ($TIDE, position #11488) | [`0x051b…9a9f`](https://sepolia.voyager.online/tx/0x051bfbf39df133710e0ef3c1d2b7b01782623e14ab9d6e6262e9e3ee94ea9a9f) |
+| Pool fees collected: 70% of the STRK side to the creator, token side burned | [`0x06cc…cec1`](https://sepolia.voyager.online/tx/0x06ccb09c55700eab15a5a3ae4ec77af77bd37387c53ac9524721156adb1ecec1) |
 
 ## Wallets
 

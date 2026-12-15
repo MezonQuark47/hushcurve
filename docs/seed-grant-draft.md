@@ -40,16 +40,22 @@ because STRK20 lets an ordinary contract act on private balances.
 - PrivateSwap 0x06a9293f2921f1ff64cbae7f4324b921997d30fd8c521e0f7d88d74ee5f7fe74: private trading of graduated tokens,
   swapping against their Ekubo pools from shielded notes
 - Creator fees: 70% of the 1% trading fee and of the graduated pool's fees, claimable privately into a note
-- A curve taken from launch to a locked Ekubo pool on the previous launchpad (position #11482):
-  0x0461e0a9b2e96bb78835cbd6934b8b20324feef267c051c62bae3f1eeba101d9
+- A curve taken from launch to a locked Ekubo pool opened at the curve's last price (position #11488):
+  0x051bfbf39df133710e0ef3c1d2b7b01782623e14ab9d6e6262e9e3ee94ea9a9f
+- The pool's fees collected and split, 70% of the STRK side to the creator and the token side burned:
+  0x06ccb09c55700eab15a5a3ae4ec77af77bd37387c53ac9524721156adb1ecec1
 - Anti-snipe (99% falling to 1% over 20 seconds, 5.5% cap per order), a 5% dev-buy cap, image uploads to IPFS served
   through our own proxy, a live stats page, CI with fuzz tests and Ekubo fork tests
 
-**Private orders through the live STRK20 pool, from Ready** (first deployment, 0x01d10f…59d5):
-- Private launch, creator withheld: 0x075930769d0ac3cc39cea742e64a1e07993b31a9f0f1416ab5a461f360d21826
-- Private buy: 0x4d1e9c7f6beb0dd7c5cf65786ade99eb41ac57fd4126761bb8024454f294024
-- Private sell: 0x04af2b47a693421439600ba2181cebcaa1dded11d50fd795e80a5833ee2eeab1
-- In each, the sender is a pool relayer and the trader's address appears nowhere in the transaction.
+**Private orders through the live STRK20 pool, from Ready, on the current launchpad:**
+- Private launch, creator withheld ($HPRB): 0x06a40b297aef0e22fe1a537b9452732cb87b1dd9a02a90a1e7fea7731dfeaec1
+- Private buy ($QFOX): 0x04f0cafa64f81da09b95fa3c3cec40534b74c92fc120977d34a4706e7f475e6c
+- Private sell ($QFOX): 0x04ecb43b898b7523f876f6664d8ce35939ea96964cf59f01e9e26045dae3b980
+- Private buy of a graduated token through PrivateSwap and Ekubo ($TIDE): 0x019dc11dc139d8afb732a5ba37e25497c8851f7a4777caf1d29264a2eff492e1
+- Private creator-fee claim into a note ($HPRB): 0x00efd97bf19151869852bc6a5676c2413cd7b2eda209d9d0232dad8984cf6df2
+- In each, the sender is a shared pool relayer and the trader's address appears nowhere in the transaction: not in
+  the sender, the calldata, the signature or any of the 19 to 28 events. The same flow also ran on the first two
+  deployments (for example 0x075930769d0ac3cc39cea742e64a1e07993b31a9f0f1416ab5a461f360d21826).
 
 ## Technical
 
