@@ -11,7 +11,7 @@ applicant. Numbers marked TBD get filled once Sepolia usage is in.
 sniper tracking) for memecoin traders and creators through a bonding-curve launchpad whose trades settle through the
 STRK20 privacy pool on Starknet.
 
-**Website:** https://hushcurve.xyz (TBD, app currently runs against Sepolia)
+**Website:** https://hushcurve.xyz (live, running against Starknet Sepolia)
 
 **Project GitHub:** https://github.com/MezonQuark47/hushcurve
 
@@ -114,7 +114,7 @@ budgeted in Milestone 1.
 **Milestone 1 — Mainnet beta (upfront, 5,000 USD)**
 - Launchpad and Ekubo migrator deployed on Starknet mainnet against the live STRK20 pool
 - At least 3 mainnet transactions through the pool (private launch, buy, sell) and one mainnet graduation
-- Hosted indexer and public site on hushcurve.xyz
+- hushcurve.xyz switched to mainnet, backed by a persistent indexer instead of per-instance memory
 - Independent review of the Cairo contracts, findings fixed
 
 **Milestone 2 — Fair openings and creators (10,000 USD, ~2 months later)**

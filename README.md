@@ -2,6 +2,8 @@
 
 Bonding-curve token launches on Starknet where the trades are public and the traders are not.
 
+Live on Starknet Sepolia at **[hushcurve.xyz](https://hushcurve.xyz)**.
+
 Price, size, volume and curve progress sit on the public tape like on any launchpad. Orders placed through the
 [STRK20 privacy pool](https://strk20.starknet.io) carry no wallet: the pool spends the buyer's notes, the launchpad
 prices the curve, and the tokens land in an open note only the buyer can spend. Creators can launch the same way, so
