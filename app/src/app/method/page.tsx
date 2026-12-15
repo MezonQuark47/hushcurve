@@ -86,28 +86,42 @@ export default function MethodPage() {
       </figure>
       <p>
         The launchpad sees money arrive from the pool and tells the pool where the tokens go: into the note your wallet
-        opened. Selling runs the same path in reverse. If your buy happens to sell out the curve, the wallet opens a second
-        note for the change.
+        opened. Selling runs the same path in reverse. A private buy that takes the last tokens on a curve spends exactly
+        what they cost, so there is never change to send back.
       </p>
 
       <h2>The bonding curve</h2>
       <p>
         Every token has one billion supply. 800 million are sold along a constant-product curve over virtual reserves; the
-        other 200 million wait for graduation. A 1% fee on each trade funds the protocol.
+        other 200 million wait for graduation.
       </p>
       <p>
-        Anti-snipe: for the first minute after launch the fee starts at 25% and falls to 1%. Bots buying in the first block pay
-        for it; the creator&apos;s dev buy, made in the same transaction as the launch, pays the normal
-        fee.
+        Each trade pays 1%. As on Pons, 70% of that goes to the token&apos;s creator and 30% to Hushcurve: 0.7% and 0.3%
+        of every trade. The split is fixed in the contract, so it cannot be changed under a creator. A public creator
+        claims to their address. A private creator claims into a shielded note with a key that only their browser holds;
+        each claim spends one key and commits to the next, so nothing on-chain ever points back at them.
+      </p>
+      <p>
+        Anti-snipe: right after launch the fee starts at 99% and falls to 1% over 20 seconds, and in that window one order
+        can take at most 5.5% of supply. The cap is per order, not per wallet, because wallets are exactly what a private
+        launchpad cannot see. The fee above 1% goes to Hushcurve only, so a creator gains nothing by sniping their own
+        launch. The creator&apos;s dev buy, made in the same transaction as the launch, pays the normal 1% and stops at 5%
+        of supply.
       </p>
 
       <h2>Graduation</h2>
       <p>
         When the last curve token is bought, trading stops and anyone can graduate the token. The 200 million reserved
-        tokens and every STRK the curve raised go into a single full-range Ekubo position, opened at the ratio of the
-        deposit. The migrator holding that position has no way to withdraw it, so the liquidity is locked for good.
+        tokens go into a single full-range Ekubo position with the STRK that matches the curve&apos;s last price, so the
+        pool opens exactly where the curve stopped. The curve raises slightly more than that; the difference is split
+        70/30 like a fee. The migrator holding the position has no way to withdraw it, so the liquidity is locked for
+        good. The pool&apos;s 1% fee keeps paying out: on the STRK side 70% to the creator and 30% to Hushcurve, and the
+        token side is burned.
+      </p>
+      <p>
         Trading carries on from the same token page: the order slip switches to that Ekubo pool and quotes from
-        Ekubo&apos;s router.
+        Ekubo&apos;s router. Private orders still work after graduation, through a STRK20 helper that swaps against the pool
+        and pays into a note.
       </p>
       <p>
         The migrator is also the Ekubo extension of each pool it creates, and it refuses to let anyone else open one.
