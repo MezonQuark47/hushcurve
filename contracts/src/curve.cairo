@@ -1,7 +1,7 @@
 //! Constant-product pricing over virtual reserves. Every token starts with the same
-//! shape as on pump.fun: 1B supply, 793.1M sold along the curve, 206.9M kept back for
-//! DEX liquidity. With 1.073B virtual tokens that split makes the quote a sold-out curve
-//! raises match, within 0.007%, what the pool needs at the curve's last price.
+//! shape: 1B supply, 793.1M sold along the curve, 206.9M kept back for DEX liquidity.
+//! With 1.073B virtual tokens that split makes the quote a sold-out curve raises match,
+//! within 0.007%, what the pool needs at the curve's last price.
 
 use crate::types::{BuyFill, Curve, Phase, SellFill};
 

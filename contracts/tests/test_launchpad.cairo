@@ -164,7 +164,7 @@ fn public_buy_matches_quote() {
     assert_eq!(balance(token, bob), quoted.tokens_out);
     assert_eq!(quoted.fee, STRK / 10);
     assert_eq!(pad(env).curve(token).real_quote, 10 * STRK - STRK / 10);
-    // The 1% fee splits as on Pons: 70% to the creator, 30% to the platform.
+    // The 1% fee splits 70% to the creator, 30% to the platform.
     assert_eq!(pad(env).creator_fees(token), STRK / 10 * 7 / 10);
     assert_eq!(pad(env).config().fees, STRK / 10 * 3 / 10);
 }
@@ -435,7 +435,7 @@ fn graduation_hands_liquidity_to_the_migrator() {
     let fees_before = pad(env).creator_fees(token);
     pad(env).graduate(token);
 
-    // pump.fun's split: the curve raises just under what the pool takes at the last
+    // With this split the curve raises just under what the pool takes at the last
     // price, so every unit raised goes into the pool and nothing is left to split.
     let at_last_price = mul_div(LP_RESERVE, last.virtual_quote, last.virtual_tokens);
     assert!(raised <= at_last_price);

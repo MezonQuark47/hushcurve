@@ -71,8 +71,8 @@ pub const MAX_FEE_BPS: u128 = 300;
 pub const MAX_SNIPE_BPS: u128 = 9900;
 pub const MAX_SNIPE_WINDOW: u64 = 3600;
 pub const MAX_VIRTUAL_QUOTE: u128 = 1_000_000_000_000_000_000_000_000_000_000;
-/// The creator's share of the trading fee, as on Pons: 70% to the creator, 30% to the
-/// platform. Fixed in the contract, so the owner can never cut it.
+/// The creator's share of the trading fee: 70% to the creator, 30% to the platform.
+/// Fixed in the contract, so the owner can never cut it.
 pub const CREATOR_SHARE_BPS: u128 = 7000;
 
 #[starknet::contract]

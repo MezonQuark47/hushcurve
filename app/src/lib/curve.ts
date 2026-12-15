@@ -3,7 +3,7 @@ import { BPS, CURVE_SUPPLY, LP_RESERVE, QUOTE_DECIMALS, TOTAL_SUPPLY, VIRTUAL_TO
 
 /**
  * Whether a sold-out curve raises more than its pool takes at the last price. It does with
- * 800M/200M; pump.fun's 793.1M/206.9M lands 0.007% short, so all of it goes into the pool.
+ * 800M/200M; 793.1M/206.9M lands 0.007% short, so all of it goes into the pool.
  * The ratio does not depend on the virtual quote.
  */
 export const GRADUATION_SURPLUS = CURVE_SUPPLY * (VIRTUAL_TOKENS - CURVE_SUPPLY) > LP_RESERVE * VIRTUAL_TOKENS;

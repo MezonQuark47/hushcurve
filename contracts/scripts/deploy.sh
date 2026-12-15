@@ -39,8 +39,8 @@ case "$NETWORK" in
     QUOTE_SYMBOL="${QUOTE_SYMBOL:-USDC}"
     QUOTE_NAME="${QUOTE_NAME:-USD Coin}"
     QUOTE_DECIMALS="${QUOTE_DECIMALS:-6}"
-    # pump.fun's 30 SOL, in dollars: 4,000 USDC of virtual liquidity. A curve then sells
-    # out after about 11,300 USDC of buys and ends near a 54,800 USDC market cap.
+    # 4,000 USDC of virtual liquidity: a curve then sells out after about 11,300 USDC
+    # of buys and ends near a 54,800 USDC market cap.
     VIRTUAL_QUOTE="${VIRTUAL_QUOTE:-4000000000}"
     PREVIOUS_MIGRATORS="${PREVIOUS_MIGRATORS:-}"
     ;;

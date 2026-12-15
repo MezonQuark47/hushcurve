@@ -109,7 +109,7 @@ export default function MethodPage() {
         other {compact(LP_RESERVE)} wait for graduation.
       </p>
       <p>
-        Each trade pays 1%. As on Pons, 70% of that goes to the token&apos;s creator and 30% to Hushcurve: 0.7% and 0.3%
+        Each trade pays 1%. 70% of that goes to the token&apos;s creator and 30% to Hushcurve: 0.7% and 0.3%
         of every trade. The split is fixed in the contract, so it cannot be changed under a creator. A public creator
         claims to their address. A private creator claims into a shielded note with a key that only their browser holds;
         each claim spends one key and commits to the next, so nothing on-chain ever points back at them.

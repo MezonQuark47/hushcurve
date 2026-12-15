@@ -63,13 +63,13 @@ export const SHIELDED_TOKENS = BASE_ASSETS.map((a) => a.address);
 export const DECIMALS = 18;
 export const ONE = 10n ** 18n;
 export const TOTAL_SUPPLY = 10n ** 27n;
-// 800M on the curve on the v3 launchpad; pump.fun's 793.1M from v4 on, where the pool
+// 800M on the curve on the v3 launchpad; 793.1M from v4 on, where the pool
 // then opens at the curve's last price with every unit the curve raised.
 export const CURVE_SUPPLY = BigInt(d.curveSupply ?? "800000000000000000000000000");
 export const LP_RESERVE = TOTAL_SUPPLY - CURVE_SUPPLY;
 export const VIRTUAL_TOKENS = 1073n * 10n ** 24n;
 export const BPS = 10_000n;
-/** The creator's share of the trading fee, fixed in the launchpad (as on Pons). */
+/** The creator's share of the trading fee, fixed in the launchpad. */
 export const CREATOR_SHARE_BPS = 7000n;
 /** The creator's buy in the launch transaction stops at 5% of supply. */
 export const MAX_DEV_BUY = 5n * 10n ** 25n;
