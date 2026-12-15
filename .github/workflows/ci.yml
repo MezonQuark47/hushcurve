@@ -12,14 +12,20 @@ jobs:
       run:
         working-directory: contracts
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: software-mansion/setup-scarb@v1
         with:
           tool-versions: contracts/.tool-versions
+          # The lockfile lives in contracts/, not at the root; without this the dependency
+          # cache never restores and Ekubo is cloned from GitHub on every run.
+          scarb-lock: contracts/Scarb.lock
       - uses: foundry-rs/setup-snfoundry@v6
         with:
           tool-versions: contracts/.tool-versions
       - run: scarb fmt --check
+      # Cloning the Ekubo git dependency now and then fails on GitHub's side; try again
+      # before giving up.
+      - run: for attempt in 1 2 3; do scarb fetch && exit 0; sleep 15; done; exit 1
       - run: scarb build
       # The Ekubo tests fork Sepolia over a public RPC; they run locally, not on every push.
       - run: snforge test --skip _fork
@@ -30,8 +36,8 @@ jobs:
       run:
         working-directory: app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
