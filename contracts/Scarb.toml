@@ -11,6 +11,7 @@ openzeppelin_access = "4.0.1"
 openzeppelin_interfaces = "2.2.0"
 openzeppelin_token = "4.0.1"
 openzeppelin_utils = "2.2.0"
+ekubo = { git = "https://github.com/EkuboProtocol/starknet-contracts", rev = "8b4de8b5701d10b101c06b786740bf45b6cf15cb" }
 
 [dev-dependencies]
 snforge_std = "0.65.0"

@@ -29,6 +29,8 @@ pub trait ILaunchpad<TState> {
     fn token_address(
         self: @TState, name: ByteArray, symbol: ByteArray, salt: felt252,
     ) -> ContractAddress;
+    /// The fee a trade on this curve pays right now, including the opening tax.
+    fn current_fee_bps(self: @TState, token: ContractAddress) -> u128;
     fn config(self: @TState) -> Config;
 }
 
@@ -36,7 +38,10 @@ pub trait ILaunchpad<TState> {
 pub trait ILaunchpadAdmin<TState> {
     fn set_fee_bps(ref self: TState, fee_bps: u128);
     fn set_initial_virtual_quote(ref self: TState, virtual_quote: u128);
+    /// Can be called once. After that, graduated liquidity can only ever go where it was
+    /// announced to go.
     fn set_migrator(ref self: TState, migrator: ContractAddress);
+    fn set_anti_snipe(ref self: TState, window: u64, start_bps: u128);
     fn withdraw_fees(ref self: TState, to: ContractAddress) -> u128;
 }
 
@@ -54,6 +59,8 @@ pub trait IMigrator<TState> {
 }
 
 pub const MAX_FEE_BPS: u128 = 300;
+pub const MAX_SNIPE_BPS: u128 = 5000;
+pub const MAX_SNIPE_WINDOW: u64 = 3600;
 
 #[starknet::contract]
 pub mod Launchpad {
@@ -62,8 +69,8 @@ pub mod Launchpad {
     use openzeppelin_interfaces::erc20::{IERC20Dispatcher, IERC20DispatcherTrait};
     use openzeppelin_utils::deployments::calculate_contract_address_from_deploy_syscall;
     use starknet::storage::{
-        Map, MutableVecTrait, StorageMapReadAccess, StorageMapWriteAccess,
-        StoragePointerReadAccess, StoragePointerWriteAccess, Vec, VecTrait,
+        Map, MutableVecTrait, StorageMapReadAccess, StorageMapWriteAccess, StoragePointerReadAccess,
+        StoragePointerWriteAccess, Vec, VecTrait,
     };
     use starknet::syscalls::deploy_syscall;
     use starknet::{
@@ -76,6 +83,7 @@ pub mod Launchpad {
     };
     use super::{
         ILaunchpad, ILaunchpadAdmin, IMigratorDispatcher, IMigratorDispatcherTrait, MAX_FEE_BPS,
+        MAX_SNIPE_BPS, MAX_SNIPE_WINDOW,
     };
 
     component!(path: OwnableComponent, storage: ownable, event: OwnableEvent);
@@ -94,6 +102,10 @@ pub mod Launchpad {
         fee_bps: u128,
         initial_virtual_quote: u128,
         migrator: ContractAddress,
+        // Opening tax: trades right after launch start at `snipe_start_bps` and the fee
+        // falls linearly to `fee_bps` over `snipe_window` seconds.
+        snipe_window: u64,
+        snipe_start_bps: u128,
         fees: u128,
         // Every unit of quote this contract is accounted for: curve reserves plus fees.
         // Anything above it on the balance was just withdrawn to us by the pool.
@@ -113,6 +125,31 @@ pub mod Launchpad {
         Completed: Completed,
         Graduated: Graduated,
         FeesWithdrawn: FeesWithdrawn,
+        MigratorSet: MigratorSet,
+        FeeSet: FeeSet,
+        VirtualQuoteSet: VirtualQuoteSet,
+        AntiSnipeSet: AntiSnipeSet,
+    }
+
+    #[derive(Drop, starknet::Event)]
+    pub struct MigratorSet {
+        pub migrator: ContractAddress,
+    }
+
+    #[derive(Drop, starknet::Event)]
+    pub struct FeeSet {
+        pub fee_bps: u128,
+    }
+
+    #[derive(Drop, starknet::Event)]
+    pub struct VirtualQuoteSet {
+        pub virtual_quote: u128,
+    }
+
+    #[derive(Drop, starknet::Event)]
+    pub struct AntiSnipeSet {
+        pub window: u64,
+        pub start_bps: u128,
     }
 
     #[derive(Drop, starknet::Event)]
@@ -178,15 +215,21 @@ pub mod Launchpad {
         token_class: ClassHash,
         fee_bps: u128,
         initial_virtual_quote: u128,
+        snipe_window: u64,
+        snipe_start_bps: u128,
     ) {
         assert(fee_bps <= MAX_FEE_BPS, 'FEE_TOO_HIGH');
         assert(initial_virtual_quote > 0, 'BAD_VIRTUAL_QUOTE');
+        assert(snipe_window <= MAX_SNIPE_WINDOW, 'SNIPE_WINDOW_TOO_LONG');
+        assert(snipe_start_bps <= MAX_SNIPE_BPS, 'SNIPE_FEE_TOO_HIGH');
         self.ownable.initializer(owner);
         self.pool.write(pool);
         self.quote_token.write(quote_token);
         self.token_class.write(token_class);
         self.fee_bps.write(fee_bps);
         self.initial_virtual_quote.write(initial_virtual_quote);
+        self.snipe_window.write(snipe_window);
+        self.snipe_start_bps.write(snipe_start_bps);
     }
 
     #[abi(embed_v0)]
@@ -204,7 +247,7 @@ pub mod Launchpad {
             let token = self.deploy_token(name, symbol, image, salt, caller, false);
             if quote_in > 0 {
                 self.pull_quote(caller, quote_in);
-                let fill = self.fill_buy(token, quote_in, min_tokens_out, caller, false);
+                let fill = self.fill_buy(token, quote_in, min_tokens_out, caller, false, true);
                 assert(fill.refund == 0, 'DEV_BUY_TOO_LARGE');
                 erc20(token).transfer(caller, fill.tokens_out.into());
             }
@@ -216,7 +259,7 @@ pub mod Launchpad {
         ) -> u128 {
             let caller = get_caller_address();
             self.pull_quote(caller, quote_in);
-            let fill = self.fill_buy(token, quote_in, min_tokens_out, caller, false);
+            let fill = self.fill_buy(token, quote_in, min_tokens_out, caller, false, false);
             erc20(token).transfer(caller, fill.tokens_out.into());
             if fill.refund > 0 {
                 erc20(self.quote_token.read()).transfer(caller, fill.refund.into());
@@ -250,12 +293,7 @@ pub mod Launchpad {
             erc20(quote_token).transfer(migrator, quote_amount.into());
             IMigratorDispatcher { contract_address: migrator }
                 .migrate(token, quote_token, curve::LP_RESERVE, quote_amount);
-            self
-                .emit(
-                    Graduated {
-                        token, migrator, token_amount: curve::LP_RESERVE, quote_amount,
-                    },
-                );
+            self.emit(Graduated { token, migrator, token_amount: curve::LP_RESERVE, quote_amount });
         }
 
         fn privacy_invoke(ref self: ContractState, action: PoolAction) -> Span<OpenNoteDeposit> {
@@ -274,7 +312,7 @@ pub mod Launchpad {
                     assert(quote_in > 0, 'DEV_BUY_REQUIRED');
                     self.expect_from_pool(quote_token, self.quote_held.read(), quote_in);
                     let token = self.deploy_token(name, symbol, image, salt, nobody, true);
-                    let fill = self.fill_buy(token, quote_in, min_tokens_out, nobody, true);
+                    let fill = self.fill_buy(token, quote_in, min_tokens_out, nobody, true, true);
                     assert(fill.refund == 0, 'DEV_BUY_TOO_LARGE');
                     release_to(pool, token, fill.tokens_out);
                     array![OpenNoteDeposit { note_id, token, amount: fill.tokens_out }].span()
@@ -282,7 +320,14 @@ pub mod Launchpad {
                 PoolAction::Buy(params) => {
                     self.expect_from_pool(quote_token, self.quote_held.read(), params.quote_in);
                     let fill = self
-                        .fill_buy(params.token, params.quote_in, params.min_tokens_out, nobody, true);
+                        .fill_buy(
+                            params.token,
+                            params.quote_in,
+                            params.min_tokens_out,
+                            nobody,
+                            true,
+                            false,
+                        );
                     release_to(pool, params.token, fill.tokens_out);
                     let mut deposits = array![
                         OpenNoteDeposit {
@@ -342,14 +387,14 @@ pub mod Launchpad {
         fn quote_buy(self: @ContractState, token: ContractAddress, quote_in: u128) -> BuyFill {
             let c = self.curves.read(token);
             assert(c.phase == Phase::Trading, 'NOT_TRADING');
-            let (_, fill) = curve::buy(c, quote_in, self.fee_bps.read());
+            let (_, fill) = curve::buy(c, quote_in, self.fee_now(c.launched_at));
             fill
         }
 
         fn quote_sell(self: @ContractState, token: ContractAddress, tokens_in: u128) -> SellFill {
             let c = self.curves.read(token);
             assert(c.phase == Phase::Trading, 'NOT_TRADING');
-            let (_, fill) = curve::sell(c, tokens_in, self.fee_bps.read());
+            let (_, fill) = curve::sell(c, tokens_in, self.fee_now(c.launched_at));
             fill
         }
 
@@ -362,6 +407,10 @@ pub mod Launchpad {
             )
         }
 
+        fn current_fee_bps(self: @ContractState, token: ContractAddress) -> u128 {
+            self.fee_now(self.curves.read(token).launched_at)
+        }
+
         fn config(self: @ContractState) -> Config {
             Config {
                 pool: self.pool.read(),
@@ -371,6 +420,8 @@ pub mod Launchpad {
                 initial_virtual_quote: self.initial_virtual_quote.read(),
                 migrator: self.migrator.read(),
                 fees: self.fees.read(),
+                snipe_window: self.snipe_window.read(),
+                snipe_start_bps: self.snipe_start_bps.read(),
             }
         }
     }
@@ -381,17 +432,31 @@ pub mod Launchpad {
             self.ownable.assert_only_owner();
             assert(fee_bps <= MAX_FEE_BPS, 'FEE_TOO_HIGH');
             self.fee_bps.write(fee_bps);
+            self.emit(FeeSet { fee_bps });
         }
 
         fn set_initial_virtual_quote(ref self: ContractState, virtual_quote: u128) {
             self.ownable.assert_only_owner();
             assert(virtual_quote > 0, 'BAD_VIRTUAL_QUOTE');
             self.initial_virtual_quote.write(virtual_quote);
+            self.emit(VirtualQuoteSet { virtual_quote });
         }
 
         fn set_migrator(ref self: ContractState, migrator: ContractAddress) {
             self.ownable.assert_only_owner();
+            assert(self.migrator.read().is_zero(), 'MIGRATOR_LOCKED');
+            assert(migrator.is_non_zero(), 'ZERO_MIGRATOR');
             self.migrator.write(migrator);
+            self.emit(MigratorSet { migrator });
+        }
+
+        fn set_anti_snipe(ref self: ContractState, window: u64, start_bps: u128) {
+            self.ownable.assert_only_owner();
+            assert(window <= MAX_SNIPE_WINDOW, 'SNIPE_WINDOW_TOO_LONG');
+            assert(start_bps <= MAX_SNIPE_BPS, 'SNIPE_FEE_TOO_HIGH');
+            self.snipe_window.write(window);
+            self.snipe_start_bps.write(start_bps);
+            self.emit(AntiSnipeSet { window, start_bps });
         }
 
         fn withdraw_fees(ref self: ContractState, to: ContractAddress) -> u128 {
@@ -407,6 +472,18 @@ pub mod Launchpad {
 
     #[generate_trait]
     impl InternalImpl of InternalTrait {
+        fn fee_now(self: @ContractState, launched_at: u64) -> u128 {
+            let base = self.fee_bps.read();
+            let start = self.snipe_start_bps.read();
+            let window = self.snipe_window.read();
+            let now = get_block_timestamp();
+            if window == 0 || start <= base || now >= launched_at + window {
+                return base;
+            }
+            let elapsed: u128 = (now - launched_at).into();
+            start - (start - base) * elapsed / window.into()
+        }
+
         fn deploy_token(
             ref self: ContractState,
             name: ByteArray,
@@ -454,10 +531,18 @@ pub mod Launchpad {
             min_tokens_out: u128,
             trader: ContractAddress,
             private: bool,
+            opening: bool,
         ) -> BuyFill {
             let c = self.curves.read(token);
             assert(c.phase == Phase::Trading, 'NOT_TRADING');
-            let (next, fill) = curve::buy(c, quote_in, self.fee_bps.read());
+            // The creator's first buy lands in the same transaction as the launch, so it
+            // cannot be a sniper and pays the normal fee.
+            let fee_bps = if opening {
+                self.fee_bps.read()
+            } else {
+                self.fee_now(c.launched_at)
+            };
+            let (next, fill) = curve::buy(c, quote_in, fee_bps);
             assert(fill.tokens_out >= min_tokens_out, 'SLIPPAGE');
 
             self.curves.write(token, next);
@@ -495,7 +580,7 @@ pub mod Launchpad {
         ) -> SellFill {
             let c = self.curves.read(token);
             assert(c.phase == Phase::Trading, 'NOT_TRADING');
-            let (next, fill) = curve::sell(c, tokens_in, self.fee_bps.read());
+            let (next, fill) = curve::sell(c, tokens_in, self.fee_now(c.launched_at));
             assert(fill.quote_out >= min_quote_out, 'SLIPPAGE');
 
             self.curves.write(token, next);

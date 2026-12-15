@@ -1,15 +1,24 @@
+import { imageSrc } from "@/lib/images";
+
 // Every token gets a seal derived from its address, so two launches never look alike
 // even when nobody supplied an image.
 const INKS = ["#15140f", "#2b3c94", "#6e2a22", "#3b4a26", "#4b3a63"];
 
-function imageUrl(image: string): string | null {
-  if (image.startsWith("ipfs://")) return `https://ipfs.io/ipfs/${image.slice(7)}`;
-  if (/^https:\/\//.test(image)) return image;
-  return null;
-}
-
-export function Sigil({ address, symbol, image = "", size = 40 }: { address: string; symbol: string; image?: string; size?: number }) {
-  const src = imageUrl(image);
+export function Sigil({
+  address,
+  symbol,
+  image = "",
+  size = 40,
+  preview,
+}: {
+  address: string;
+  symbol: string;
+  image?: string;
+  size?: number;
+  /** A local object URL, for the launch form before anything is uploaded. */
+  preview?: string;
+}) {
+  const src = preview ?? imageSrc(image);
   if (src) {
     return (
       <span className="sigil photo" style={{ width: size, height: size }}>

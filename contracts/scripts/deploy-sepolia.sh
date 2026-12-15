@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Declares both classes and deploys the launchpad on Sepolia. Run inside WSL:
+# Declares the classes, deploys the launchpad and its Ekubo migrator on Sepolia, and
+# wires them together. Run inside WSL:
 #   bash contracts/scripts/deploy-sepolia.sh
 # Writes contracts/deployments/sepolia.json; `npm run sync-deployment` in app/ copies it over.
 set -euo pipefail
@@ -10,11 +11,21 @@ ACCOUNT="${ACCOUNT:-hushcurve-deployer}"
 # Pass RPC=... to use a specific node; it must run a compiler that knows Sierra 1.10.
 if [ -n "${RPC:-}" ]; then NET=(--url "$RPC"); else NET=(--network sepolia); fi
 OWNER="${OWNER:-0x00ecda516ca395b2d1678828123de7a908bcd422526ce0173b75056ed21dc163}"
+TREASURY="${TREASURY:-$OWNER}"
 POOL="0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91"
 STRK="0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d"
+EKUBO_CORE="0x0444a09d96389aa7148f1aada508e30b71299ffe650d9c97fdaae38cb9a23384"
+EKUBO_POSITIONS="0x06a2aee84bb0ed5dded4384ddd0e40e9c1372b818668375ab8e3ec08807417e5"
+
 FEE_BPS="${FEE_BPS:-100}"
-# 10 STRK of virtual liquidity: a curve completes after roughly 29 STRK of buys.
-VIRTUAL_QUOTE="${VIRTUAL_QUOTE:-10000000000000000000}"
+# 30 STRK of virtual liquidity: a curve sells out after roughly 88 STRK of buys.
+VIRTUAL_QUOTE="${VIRTUAL_QUOTE:-30000000000000000000}"
+# Opening tax: 25% right after launch, back to the base fee after 60 seconds.
+SNIPE_WINDOW="${SNIPE_WINDOW:-60}"
+SNIPE_START_BPS="${SNIPE_START_BPS:-2500}"
+# Graduated pools: 1% fee (0.128 fixed point), 2% tick spacing.
+POOL_FEE="3402823669209384634633746074317682114"
+TICK_SPACING="19802"
 
 field() { grep -o "\"$1\": *\"0x[0-9a-fA-F]*\"" | head -1 | grep -o '0x[0-9a-fA-F]*'; }
 
@@ -33,31 +44,50 @@ declare_class() {
   echo "$hash"
 }
 
+deploy() {
+  sncast --account "$ACCOUNT" --json --wait deploy "${NET[@]}" --class-hash "$1" --constructor-calldata "${@:2}"
+}
+
 scarb build >/dev/null
 TOKEN_CLASS=$(declare_class LaunchToken)
-echo "LaunchToken class: $TOKEN_CLASS" >&2
+echo "LaunchToken class:   $TOKEN_CLASS" >&2
 PAD_CLASS=$(declare_class Launchpad)
-echo "Launchpad class:   $PAD_CLASS" >&2
+echo "Launchpad class:     $PAD_CLASS" >&2
+MIGRATOR_CLASS=$(declare_class EkuboMigrator)
+echo "EkuboMigrator class: $MIGRATOR_CLASS" >&2
 
-OUT=$(sncast --account "$ACCOUNT" --json --wait deploy "${NET[@]}" --class-hash "$PAD_CLASS" \
-  --constructor-calldata "$OWNER" "$POOL" "$STRK" "$TOKEN_CLASS" "$FEE_BPS" "$VIRTUAL_QUOTE")
+OUT=$(deploy "$PAD_CLASS" "$OWNER" "$POOL" "$STRK" "$TOKEN_CLASS" "$FEE_BPS" "$VIRTUAL_QUOTE" "$SNIPE_WINDOW" "$SNIPE_START_BPS")
 PAD=$(echo "$OUT" | field contract_address)
 TX=$(echo "$OUT" | field transaction_hash)
-echo "Launchpad:         $PAD" >&2
+echo "Launchpad:           $PAD" >&2
+
+OUT=$(deploy "$MIGRATOR_CLASS" "$PAD" "$EKUBO_CORE" "$EKUBO_POSITIONS" "$POOL_FEE" "$TICK_SPACING" "$TREASURY")
+MIGRATOR=$(echo "$OUT" | field contract_address)
+echo "EkuboMigrator:       $MIGRATOR" >&2
+
+sncast --account "$ACCOUNT" --wait invoke "${NET[@]}" --contract-address "$PAD" \
+  --function set_migrator --arguments "$MIGRATOR" | grep -E "Transaction Hash|Error" >&2
 
 mkdir -p deployments
 cat > deployments/sepolia.json <<JSON
 {
   "network": "sepolia",
   "launchpad": "$PAD",
+  "migrator": "$MIGRATOR",
   "deployTx": "$TX",
   "launchpadClass": "$PAD_CLASS",
   "tokenClass": "$TOKEN_CLASS",
+  "migratorClass": "$MIGRATOR_CLASS",
   "owner": "$OWNER",
+  "treasury": "$TREASURY",
   "pool": "$POOL",
   "quoteToken": "$STRK",
+  "ekuboCore": "$EKUBO_CORE",
+  "ekuboPositions": "$EKUBO_POSITIONS",
   "feeBps": $FEE_BPS,
-  "initialVirtualQuote": "$VIRTUAL_QUOTE"
+  "initialVirtualQuote": "$VIRTUAL_QUOTE",
+  "snipeWindow": $SNIPE_WINDOW,
+  "snipeStartBps": $SNIPE_START_BPS
 }
 JSON
 cat deployments/sepolia.json

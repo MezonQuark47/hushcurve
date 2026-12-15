@@ -17,7 +17,10 @@ const sans = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-sans", di
 const mono = Martian_Mono({ subsets: ["latin"], variable: "--font-mono", display: "swap" });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://hushcurve.xyz"),
   title: { default: "Hushcurve", template: "%s · Hushcurve" },
+  openGraph: { siteName: "Hushcurve", type: "website" },
+  twitter: { card: "summary_large_image" },
   description:
     "Bonding-curve token launches on Starknet. Prices, sizes and volume stay on the public tape; the traders behind them do not.",
 };

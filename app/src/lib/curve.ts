@@ -61,6 +61,18 @@ export function progress(tokensLeft: bigint): number {
   return Number(((CURVE_SUPPLY - tokensLeft) * 10_000n) / CURVE_SUPPLY) / 10_000;
 }
 
+/** Same opening tax as the contract: starts at `startBps`, falls linearly to `baseBps`. */
+export function feeAt(
+  cfg: { feeBps: bigint; snipeWindow: number; snipeStartBps: bigint },
+  launchedAt: number,
+  now: number,
+): bigint {
+  const { feeBps: base, snipeWindow: window, snipeStartBps: start } = cfg;
+  if (window === 0 || start <= base || now >= launchedAt + window) return base;
+  const elapsed = BigInt(Math.max(0, Math.floor(now - launchedAt)));
+  return start - ((start - base) * elapsed) / BigInt(window);
+}
+
 export function afterBuy(c: CurveState, fill: BuyFill): CurveState {
   return {
     virtualQuote: c.virtualQuote + fill.quoteNet,

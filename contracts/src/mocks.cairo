@@ -51,8 +51,7 @@ pub mod MockPool {
             }
             let mut ret = call_contract_syscall(helper, selector!("privacy_invoke"), calldata)
                 .unwrap_syscall();
-            let deposits: Array<OpenNoteDeposit> = Serde::deserialize(ref ret)
-                .expect('BAD_RETURN');
+            let deposits: Array<OpenNoteDeposit> = Serde::deserialize(ref ret).expect('BAD_RETURN');
             assert(ret.is_empty(), 'TRAILING_RETURN_DATA');
 
             let me = get_contract_address();

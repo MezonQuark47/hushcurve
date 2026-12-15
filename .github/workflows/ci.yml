@@ -1,0 +1,41 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: software-mansion/setup-scarb@v1
+        with:
+          tool-versions: contracts/.tool-versions
+      - uses: foundry-rs/setup-snfoundry@v6
+        with:
+          tool-versions: contracts/.tool-versions
+      - run: scarb fmt --check
+      - run: scarb build
+      # The Ekubo tests fork Sepolia over a public RPC; they run locally, not on every push.
+      - run: snforge test --skip test_ekubo_fork
+
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx next build

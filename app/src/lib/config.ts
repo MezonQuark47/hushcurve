@@ -10,6 +10,7 @@ export const RPC_URLS = [
 ].filter((u): u is string => Boolean(u));
 
 export const LAUNCHPAD = deployment.launchpad;
+export const MIGRATOR = deployment.migrator;
 export const LAUNCHPAD_FROM_BLOCK = deployment.fromBlock;
 export const IS_DEPLOYED = BigInt(deployment.launchpad) !== 0n;
 

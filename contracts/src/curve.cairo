@@ -57,7 +57,12 @@ pub fn buy(curve: Curve, quote_in: u128, fee_bps: u128) -> (Curve, BuyFill) {
         tokens_left: 0,
         ..curve,
     };
-    (next, BuyFill { tokens_out: out, quote_net: needed, fee: gross - needed, refund: quote_in - gross })
+    (
+        next,
+        BuyFill {
+            tokens_out: out, quote_net: needed, fee: gross - needed, refund: quote_in - gross,
+        },
+    )
 }
 
 pub fn sell(curve: Curve, tokens_in: u128, fee_bps: u128) -> (Curve, SellFill) {

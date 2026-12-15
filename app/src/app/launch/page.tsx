@@ -8,6 +8,7 @@ import { privateLaunch, publicLaunch } from "@/lib/actions";
 import { BPS, CURVE_SUPPLY, IS_DEPLOYED, STRK, VIRTUAL_TOKENS } from "@/lib/config";
 import { quoteBuy } from "@/lib/curve";
 import { randomSalt } from "@/lib/felt";
+import { cidOf, MAX_IMAGE_BYTES } from "@/lib/images";
 import { compact, percent, shortAddress, strk, toUnits } from "@/lib/format";
 import { predictTokenAddress, readConfig, type OnChainConfig } from "@/lib/rpc";
 import { submit } from "@/state/jobs";
@@ -25,6 +26,31 @@ export default function LaunchPage() {
   const [predicted, setPredicted] = useState<string | null>(null);
   const [config, setConfig] = useState<OnChainConfig | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
+  const [localPreview, setLocalPreview] = useState<string | null>(null);
+
+  async function upload(file: File) {
+    setUploadNote(null);
+    if (file.size > MAX_IMAGE_BYTES) return setUploadNote("Images stop at 1 MB.");
+    setLocalPreview(URL.createObjectURL(file));
+    setUploading(true);
+    try {
+      const body = new FormData();
+      body.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body });
+      const out = (await res.json()) as { uri?: string; error?: string };
+      if (!res.ok || !out.uri) throw new Error(out.error ?? "Upload failed.");
+      setImage(out.uri);
+      setUploadNote("Pinned to IPFS. Viewers load it through Hushcurve, never from you.");
+    } catch (err) {
+      setLocalPreview(null);
+      setImage("");
+      setUploadNote(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   const shielded = usePrivateBalances([STRK]);
   const wallet = usePublicBalance(STRK);
@@ -65,7 +91,7 @@ export default function LaunchPage() {
     cleanName.length > 32 && "Names stop at 32 characters.",
     !cleanSymbol && "Give it a ticker.",
     cleanSymbol.length > 12 && "Tickers stop at 12 characters.",
-    image && !/^(https:\/\/|ipfs:\/\/)/.test(image) && "Image links start with https:// or ipfs://.",
+    image && !cidOf(image) && "Images are IPFS only: upload one, or paste an ipfs:// link.",
     route === "private" && quoteIn === 0n && "A private filing needs an opening buy. Your tokens land in a note only you can spend.",
     fill?.completes && "That opening buy would take the whole curve. Go smaller.",
     address && quoteIn > available && (route === "private" ? "Not enough STRK in the pool. Shield some in the Vault." : "Not enough STRK in your wallet."),
@@ -108,15 +134,35 @@ export default function LaunchPage() {
             <span className="kicker">Ticker</span>
             <input className="input" value={symbol} maxLength={13} placeholder="QFOX" onChange={(e) => setSymbol(e.target.value)} />
           </label>
-          <label className="field full">
-            <span className="kicker">Image link (optional)</span>
-            <input
-              className="input"
-              value={image}
-              placeholder="https://… or ipfs://…  — leave empty for a generated seal"
-              onChange={(e) => setImage(e.target.value)}
-            />
-          </label>
+          <div className="field full">
+            <span className="kicker">Image (optional)</span>
+            <div className="upload-row">
+              <label className={uploading ? "btn small ghost busy" : "btn small ghost"}>
+                {uploading ? "Pinning…" : image ? "Replace image" : "Upload an image"}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  hidden
+                  disabled={uploading}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void upload(file);
+                  }}
+                />
+              </label>
+              <input
+                className="input"
+                value={image}
+                placeholder="or paste an ipfs:// link — leave empty for a generated seal"
+                onChange={(e) => {
+                  setImage(e.target.value.trim());
+                  setLocalPreview(null);
+                }}
+              />
+            </div>
+            {uploadNote && <p className="muted" style={{ fontSize: 12, margin: "8px 0 0" }}>{uploadNote}</p>}
+          </div>
           <label className="field">
             <span className="kicker">Opening buy</span>
             <div className="amount-row">
@@ -164,7 +210,13 @@ export default function LaunchPage() {
       <aside className="preview-card">
         <span className="kicker">As it will appear on the floor</span>
         <div className="token-cell" style={{ margin: "18px 0 6px" }}>
-          <Sigil address={predicted ?? "0x5eed"} symbol={cleanSymbol || "?"} image={image.trim()} size={64} />
+          <Sigil
+            address={predicted ?? "0x5eed"}
+            symbol={cleanSymbol || "?"}
+            image={image}
+            preview={localPreview ?? undefined}
+            size={64}
+          />
           <span>
             <span className="name">{cleanName || "Unnamed"}</span>
             <br />
@@ -198,6 +250,12 @@ export default function LaunchPage() {
               <li>Opening buy size</li>
               <li>Every later trade</li>
             </ul>
+          </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <h4>Opening minute</h4>
+            <p style={{ margin: 0, color: "var(--ink-2)" }}>
+              Your opening buy pays 1%. Anyone else buying in the first minute starts at a 25% fee that falls to 1%.
+            </p>
           </div>
           <div>
             <h4>Withheld</h4>

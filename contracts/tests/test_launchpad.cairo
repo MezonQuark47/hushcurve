@@ -35,6 +35,10 @@ fn addr(name: felt252) -> ContractAddress {
 }
 
 fn setup() -> Env {
+    setup_with(0, 0)
+}
+
+fn setup_with(snipe_window: u64, snipe_start_bps: u128) -> Env {
     let owner = addr('owner');
     let (quote, _) = declare("MockQuote").unwrap().contract_class().deploy(@array![]).unwrap();
     let (pool, _) = declare("MockPool").unwrap().contract_class().deploy(@array![]).unwrap();
@@ -47,6 +51,8 @@ fn setup() -> Env {
     (*token_class.class_hash).serialize(ref calldata);
     FEE_BPS.serialize(ref calldata);
     VIRTUAL_QUOTE.serialize(ref calldata);
+    snipe_window.serialize(ref calldata);
+    snipe_start_bps.serialize(ref calldata);
     let (pad, _) = declare("Launchpad").unwrap().contract_class().deploy(@calldata).unwrap();
 
     Env { pad, quote, pool, owner }
@@ -214,7 +220,9 @@ fn private_buy_fills_the_open_note() {
     );
 
     assert_eq!(deposits.len(), 1);
-    assert_eq!(*deposits.at(0), OpenNoteDeposit { note_id: 0x11, token, amount: quoted.tokens_out });
+    assert_eq!(
+        *deposits.at(0), OpenNoteDeposit { note_id: 0x11, token, amount: quoted.tokens_out }
+    );
     assert_eq!(balance(token, env.pool), quoted.tokens_out);
     assert_eq!(balance(env.quote, env.pool), 0);
 
@@ -271,7 +279,8 @@ fn private_sell_pays_into_a_quote_note() {
 
     assert_eq!(deposits.len(), 1);
     assert_eq!(
-        *deposits.at(0), OpenNoteDeposit { note_id: 0x22, token: env.quote, amount: quoted.quote_out },
+        *deposits.at(0),
+        OpenNoteDeposit { note_id: 0x22, token: env.quote, amount: quoted.quote_out },
     );
     assert_eq!(balance(env.quote, env.pool), quoted.quote_out);
     assert_eq!(balance(token, env.pool), 0);
@@ -381,11 +390,7 @@ fn private_completion_needs_a_refund_note() {
         200 * STRK,
         PoolAction::Buy(
             BuyParams {
-                token,
-                quote_in: 200 * STRK,
-                min_tokens_out: 0,
-                note_id: 0x11,
-                refund_note_id: 0x33,
+                token, quote_in: 200 * STRK, min_tokens_out: 0, note_id: 0x11, refund_note_id: 0x33,
             },
         ),
     );
@@ -464,4 +469,62 @@ fn launch_checks_metadata() {
     let safe = ILaunchpadSafeDispatcher { contract_address: env.pad };
     expect_revert(safe.launch("", "X", "", 1, 0, 0), 'BAD_NAME');
     expect_revert(safe.launch("Name", "WAYTOOLONGSYMBOL", "", 2, 0, 0), 'BAD_SYMBOL');
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn migrator_is_set_once() {
+    let env = setup();
+    let admin = ILaunchpadAdminSafeDispatcher { contract_address: env.pad };
+    start_cheat_caller_address(env.pad, env.owner);
+    expect_revert(admin.set_migrator(Zero::zero()), 'ZERO_MIGRATOR');
+    ILaunchpadAdminDispatcher { contract_address: env.pad }.set_migrator(addr('first'));
+    expect_revert(admin.set_migrator(addr('second')), 'MIGRATOR_LOCKED');
+    stop_cheat_caller_address(env.pad);
+    assert_eq!(pad(env).config().migrator, addr('first'));
+}
+
+#[test]
+fn opening_tax_falls_to_the_base_fee() {
+    // 25% at launch, falling to 1% over 60 seconds.
+    let env = setup_with(60, 2500);
+    start_cheat_block_timestamp_global(1_000_000);
+    let token = launch_public(env, addr('alice'), 0);
+
+    assert_eq!(pad(env).current_fee_bps(token), 2500);
+    start_cheat_block_timestamp_global(1_000_030);
+    assert_eq!(pad(env).current_fee_bps(token), 2500 - (2500 - 100) * 30 / 60);
+    start_cheat_block_timestamp_global(1_000_060);
+    assert_eq!(pad(env).current_fee_bps(token), 100);
+}
+
+#[test]
+fn sniper_pays_the_opening_tax() {
+    let env = setup_with(60, 2500);
+    start_cheat_block_timestamp_global(1_000_000);
+    let token = launch_public(env, addr('alice'), 0);
+
+    let quoted = pad(env).quote_buy(token, 10 * STRK);
+    assert_eq!(quoted.fee, 10 * STRK / 4);
+    buy_public(env, addr('bot'), token, 10 * STRK);
+    assert_eq!(pad(env).config().fees, 10 * STRK / 4);
+}
+
+#[test]
+fn creator_opening_buy_is_not_taxed() {
+    let env = setup_with(60, 2500);
+    start_cheat_block_timestamp_global(1_000_000);
+    launch_public(env, addr('alice'), 2 * STRK);
+    // Only the normal 1% on the creator's own first buy.
+    assert_eq!(pad(env).config().fees, 2 * STRK / 100);
+}
+
+#[test]
+#[feature("safe_dispatcher")]
+fn anti_snipe_settings_are_capped() {
+    let env = setup();
+    let admin = ILaunchpadAdminSafeDispatcher { contract_address: env.pad };
+    start_cheat_caller_address(env.pad, env.owner);
+    expect_revert(admin.set_anti_snipe(3601, 2500), 'SNIPE_WINDOW_TOO_LONG');
+    expect_revert(admin.set_anti_snipe(60, 5001), 'SNIPE_FEE_TOO_HIGH');
 }

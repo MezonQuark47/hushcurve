@@ -1,5 +1,5 @@
 import { RpcProvider } from "starknet";
-import { LAUNCHPAD, RPC_URLS } from "./config";
+import { LAUNCHPAD, MIGRATOR, RPC_URLS } from "./config";
 import { encodeByteArray, normalize } from "./felt";
 
 const providers = RPC_URLS.map((nodeUrl) => new RpcProvider({ nodeUrl }));
@@ -56,6 +56,8 @@ export type OnChainConfig = {
   initialVirtualQuote: bigint;
   migrator: string;
   fees: bigint;
+  snipeWindow: number;
+  snipeStartBps: bigint;
 };
 
 export async function readConfig(): Promise<OnChainConfig> {
@@ -68,7 +70,15 @@ export async function readConfig(): Promise<OnChainConfig> {
     initialVirtualQuote: BigInt(r[4]),
     migrator: normalize(r[5]),
     fees: BigInt(r[6]),
+    snipeWindow: Number(r[7] ?? 0),
+    snipeStartBps: BigInt(r[8] ?? 0),
   };
+}
+
+/** The locked Ekubo position a graduated token's liquidity sits in. */
+export async function readGraduation(token: string): Promise<{ positionId: number; liquidity: bigint }> {
+  const r = await call(MIGRATOR, "graduation", [token]);
+  return { positionId: Number(r[0]), liquidity: BigInt(r[1]) };
 }
 
 export async function balanceOf(token: string, owner: string): Promise<bigint> {

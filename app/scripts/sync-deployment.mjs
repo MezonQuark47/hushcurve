@@ -14,6 +14,7 @@ const fromBlock = Number(receipt.value.block_number ?? 0);
 const out = {
   network: d.network,
   launchpad: d.launchpad,
+  migrator: d.migrator ?? "0x0",
   fromBlock,
   tokenClass: d.tokenClass,
   launchpadClass: d.launchpadClass,

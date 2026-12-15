@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { EXPLORER, IS_DEPLOYED, LAUNCHPAD, POOL, STRK } from "@/lib/config";
+import { EXPLORER, IS_DEPLOYED, LAUNCHPAD, MIGRATOR, POOL, STRK } from "@/lib/config";
 
 export const metadata: Metadata = { title: "Method" };
 
@@ -93,8 +93,24 @@ export default function MethodPage() {
       <h2>The curve</h2>
       <p>
         Every token has one billion supply. 800 million are sold along a constant-product curve over virtual reserves; the
-        other 200 million wait for graduation. When the last curve token is bought, trading stops and the reserved tokens
-        plus the STRK raised are handed to a migrator that seeds the DEX pool. A 1% fee on each trade funds the protocol.
+        other 200 million wait for graduation. A 1% fee on each trade funds the protocol.
+      </p>
+      <p>
+        For the first minute after a launch the fee starts at 25% and falls to 1%. Bots that buy in the opening block pay
+        for the privilege; the creator&apos;s own first buy, made in the same transaction as the launch, pays the normal
+        fee.
+      </p>
+
+      <h2>Graduation</h2>
+      <p>
+        When the last curve token is bought, trading stops and anyone can graduate the token. The 200 million reserved
+        tokens and every STRK the curve raised go into a single full-range Ekubo position, opened at the ratio of the
+        deposit. The migrator holding that position has no way to withdraw it, so the liquidity is locked for good.
+      </p>
+      <p>
+        The migrator is also the Ekubo extension of each pool it creates, and it refuses to let anyone else open one.
+        Without that, someone could open the pool early at a silly price and skim the deposit at graduation. The
+        launchpad&apos;s migrator was set once and can never be changed.
       </p>
 
       <h2>Wallets</h2>
@@ -109,7 +125,10 @@ export default function MethodPage() {
       <ul>
         <li>Amounts are public. A very distinctive size right after a distinctive deposit can be matched by timing.</li>
         <li>Shielding and withdrawing are public steps. Keep some distance between them and your trades.</li>
-        <li>Snipers do not need your identity to front-run a launch. A sealed opening auction is on the roadmap.</li>
+        <li>
+          Snipers do not need your identity to front-run a launch. The opening tax makes it expensive, not impossible; a
+          sealed opening auction is on the roadmap.
+        </li>
         <li>This deployment is on Sepolia and has not been audited.</li>
       </ul>
 
@@ -123,6 +142,11 @@ export default function MethodPage() {
         ) : (
           "not deployed yet"
         )}
+        <br />
+        Ekubo migrator:{" "}
+        <a href={`${EXPLORER}/contract/${MIGRATOR}`} target="_blank" rel="noreferrer">
+          {MIGRATOR}
+        </a>
         <br />
         STRK20 pool:{" "}
         <a href={`${EXPLORER}/contract/${POOL}`} target="_blank" rel="noreferrer">

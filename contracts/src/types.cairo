@@ -77,6 +77,8 @@ pub struct Config {
     pub initial_virtual_quote: u128,
     pub migrator: ContractAddress,
     pub fees: u128,
+    pub snipe_window: u64,
+    pub snipe_start_bps: u128,
 }
 
 #[derive(Copy, Drop, Serde, PartialEq, Debug)]

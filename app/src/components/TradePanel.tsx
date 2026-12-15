@@ -3,15 +3,18 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
 import { BPS, STRK } from "@/lib/config";
-import { afterBuy, afterSell, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
+import { afterBuy, afterSell, feeAt, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
 import { compact, fromUnits, percent, strk, toUnits } from "@/lib/format";
-import { readConfig, readCurve } from "@/lib/rpc";
+import { readConfig, readCurve, type OnChainConfig } from "@/lib/rpc";
+import { Graduation } from "./Graduation";
 import type { TokenRow } from "@/lib/types";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { submit } from "@/state/jobs";
 import { useWallet } from "@/state/wallet";
 
 const SLIPPAGE_BPS = 200n;
+// The opening tax falls every second and the block clock is not ours, so leave more room.
+const OPENING_SLIPPAGE_BPS = 500n;
 const BUY_CHIPS = ["1", "5", "10", "25"];
 const SELL_CHIPS = [25n, 50n, 100n];
 
@@ -20,14 +23,27 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [route, setRoute] = useState<"private" | "public">("private");
   const [amount, setAmount] = useState("");
-  const [feeBps, setFeeBps] = useState(100n);
+  const [config, setConfig] = useState<Pick<OnChainConfig, "feeBps" | "snipeWindow" | "snipeStartBps"> | null>(null);
+  const [now, setNow] = useState(() => Date.now() / 1000);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     readConfig()
-      .then((c) => setFeeBps(c.feeBps))
+      .then(setConfig)
       .catch(() => {});
   }, []);
+
+  const opensAt = token.launchedAt + (config?.snipeWindow ?? 0);
+  const inOpening = !!config && config.snipeStartBps > config.feeBps && now < opensAt;
+  useEffect(() => {
+    if (!inOpening) return;
+    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => clearInterval(t);
+  }, [inOpening]);
+
+  const baseFee = config?.feeBps ?? 100n;
+  const feeBps = config ? feeAt(config, token.launchedAt, now) : baseFee;
+  const slippage = inOpening ? OPENING_SLIPPAGE_BPS : SLIPPAGE_BPS;
 
   useEffect(() => {
     if (strk20 === false) setRoute("public");
@@ -77,11 +93,12 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
       // Quote again against the chain right before signing; the feed can lag a block.
       const live = await readCurve(token.address);
       const fresh: CurveState = live;
+      const fee = config ? feeAt(config, token.launchedAt, Date.now() / 1000) : baseFee;
       let ok = false;
       if (side === "buy") {
-        const fill = quoteBuy(fresh, units, feeBps);
+        const fill = quoteBuy(fresh, units, fee);
         if (!fill) return;
-        const minOut = (fill.tokensOut * (BPS - SLIPPAGE_BPS)) / BPS;
+        const minOut = (fill.tokensOut * (BPS - slippage)) / BPS;
         const label = `Buy $${token.symbol}`;
         ok =
           route === "private"
@@ -97,9 +114,9 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
               })
             : await submit(label, { kind: "public", calls: publicBuy(token.address, units, minOut) });
       } else {
-        const fill = quoteSell(fresh, units, feeBps);
+        const fill = quoteSell(fresh, units, fee);
         if (!fill) return;
-        const minOut = (fill.quoteOut * (BPS - SLIPPAGE_BPS)) / BPS;
+        const minOut = (fill.quoteOut * (BPS - slippage)) / BPS;
         const label = `Sell $${token.symbol}`;
         ok =
           route === "private"
@@ -128,6 +145,7 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
 
   return (
     <aside className="slip" aria-label="Order slip">
+      {trading && (
       <div className="slip-tabs" role="group" aria-label="Side">
         <button aria-pressed={side === "buy"} onClick={() => setSide("buy")}>
           Buy
@@ -136,121 +154,127 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
           Sell
         </button>
       </div>
+      )}
 
-      {!trading && (
-        <p className="warn">
-          {token.phase === "complete"
-            ? "The curve is sold out. It trades again once it graduates to a DEX."
-            : "This token has graduated. Trade it on the DEX now."}
+      {!trading && <Graduation token={token} onSettled={onSettled} />}
+      {trading && inOpening && (
+        <p className="opening">
+          <b>Opening tax {(Number(feeBps) / 100).toFixed(1)}%</b> falling to {Number(baseFee) / 100}% in{" "}
+          {Math.max(0, Math.ceil(opensAt - now))}s. Buying in the first minute costs more, which is the point.
         </p>
       )}
 
-      <label className="field">
-        <span className="kicker">You pay</span>
-        <div className="amount-row">
-          <input
-            className="input big"
-            inputMode="decimal"
-            placeholder="0.0"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            disabled={!trading}
-          />
-          <span className="unit">{inUnit}</span>
-        </div>
-      </label>
-      <div className="chips">
-        {side === "buy"
-          ? BUY_CHIPS.map((c) => (
-              <button key={c} onClick={() => setAmount(c)} disabled={!trading}>
-                {c} STRK
-              </button>
-            ))
-          : SELL_CHIPS.map((p) => (
-              <button key={String(p)} onClick={() => chipValue(p)} disabled={!trading || available === 0n}>
-                {String(p)}%
-              </button>
-            ))}
-      </div>
-
-      <div className="route" role="radiogroup" aria-label="Route">
-        <label>
-          <input
-            type="radio"
-            name="route"
-            checked={route === "private"}
-            disabled={strk20 === false}
-            onChange={() => setRoute("private")}
-          />
-          <b>Through the pool</b>
-          <span>Pays from your shielded balance. No wallet on the tape.</span>
+      {trading && (
+        <>
+        <label className="field">
+          <span className="kicker">You pay</span>
+          <div className="amount-row">
+            <input
+              className="input big"
+              inputMode="decimal"
+              placeholder="0.0"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              disabled={!trading}
+            />
+            <span className="unit">{inUnit}</span>
+          </div>
         </label>
-        <label>
-          <input type="radio" name="route" checked={route === "public"} onChange={() => setRoute("public")} />
-          <b>From my wallet</b>
-          <span>Ordinary transaction. Your address is on it.</span>
-        </label>
-      </div>
-      {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(STRK) === 0n)) && (
-        <p className="disclosure">
-          Private orders pay from STRK you have shielded with Ready.{" "}
-          <Link className="link" href="/vault">
-            Set it up in the vault
-          </Link>
-        </p>
-      )}
+        <div className="chips">
+          {side === "buy"
+            ? BUY_CHIPS.map((c) => (
+                <button key={c} onClick={() => setAmount(c)} disabled={!trading}>
+                  {c} STRK
+                </button>
+              ))
+            : SELL_CHIPS.map((p) => (
+                <button key={String(p)} onClick={() => chipValue(p)} disabled={!trading || available === 0n}>
+                  {String(p)}%
+                </button>
+              ))}
+        </div>
 
-      <dl className="receipt">
-        <div>
-          <dt>You receive</dt>
-          <dd>{preview ? `${side === "buy" ? compact(preview.out) : strk(preview.out, 4)} ${outUnit}` : "—"}</dd>
+        <div className="route" role="radiogroup" aria-label="Route">
+          <label>
+            <input
+              type="radio"
+              name="route"
+              checked={route === "private"}
+              disabled={strk20 === false}
+              onChange={() => setRoute("private")}
+            />
+            <b>Through the pool</b>
+            <span>Pays from your shielded balance. No wallet on the tape.</span>
+          </label>
+          <label>
+            <input type="radio" name="route" checked={route === "public"} onChange={() => setRoute("public")} />
+            <b>From my wallet</b>
+            <span>Ordinary transaction. Your address is on it.</span>
+          </label>
         </div>
-        <div>
-          <dt>Fee</dt>
-          <dd>{preview ? `${strk(preview.fee, 4)} STRK` : `${Number(feeBps) / 100}%`}</dd>
-        </div>
-        <div>
-          <dt>Moves the price</dt>
-          <dd>{preview ? `${preview.move > 0 ? "+" : ""}${percent(preview.move)}` : "—"}</dd>
-        </div>
-        <div>
-          <dt>Worst case</dt>
-          <dd>
-            {preview
-              ? `${side === "buy" ? compact((preview.out * (BPS - SLIPPAGE_BPS)) / BPS) : strk((preview.out * (BPS - SLIPPAGE_BPS)) / BPS, 4)} ${outUnit}`
-              : "—"}
-          </dd>
-        </div>
-        {preview && preview.refund > 0n && (
+        {address && route === "private" && (strk20 === false || registered === false || (shielded.ready && shielded.get(STRK) === 0n)) && (
+          <p className="disclosure">
+            Private orders pay from STRK you have shielded with Ready.{" "}
+            <Link className="link" href="/vault">
+              Set it up in the vault
+            </Link>
+          </p>
+        )}
+
+        <dl className="receipt">
           <div>
-            <dt>Change back</dt>
-            <dd>{strk(preview.refund, 4)} STRK</dd>
+            <dt>You receive</dt>
+            <dd>{preview ? `${side === "buy" ? compact(preview.out) : strk(preview.out, 4)} ${outUnit}` : "—"}</dd>
           </div>
-        )}
-        {route === "private" && (
-          <div title="Charged by the wallet's relayer from your shielded STRK, not by Hushcurve.">
-            <dt>Wallet relay fee</dt>
-            <dd>≈ 2 STRK, from the pool</dd>
+          <div>
+            <dt>Fee</dt>
+            <dd>{preview ? `${strk(preview.fee, 4)} STRK (${(Number(feeBps) / 100).toFixed(feeBps % 100n ? 1 : 0)}%)` : `${Number(feeBps) / 100}%`}</dd>
           </div>
-        )}
-      </dl>
+          <div>
+            <dt>Moves the price</dt>
+            <dd>{preview ? `${preview.move > 0 ? "+" : ""}${percent(preview.move)}` : "—"}</dd>
+          </div>
+          <div>
+            <dt>Worst case</dt>
+            <dd>
+              {preview
+                ? `${side === "buy" ? compact((preview.out * (BPS - slippage)) / BPS) : strk((preview.out * (BPS - slippage)) / BPS, 4)} ${outUnit}`
+                : "—"}
+            </dd>
+          </div>
+          {preview && preview.refund > 0n && (
+            <div>
+              <dt>Change back</dt>
+              <dd>{strk(preview.refund, 4)} STRK</dd>
+            </div>
+          )}
+          {route === "private" && (
+            <div title="Charged by the wallet's relayer from your shielded STRK, not by Hushcurve.">
+              <dt>Wallet relay fee</dt>
+              <dd>≈ 2 STRK, from the pool</dd>
+            </div>
+          )}
+        </dl>
 
-      <p className="disclosure">
-        {route === "private"
-          ? `On the tape: ${preview ? (side === "buy" ? `${strk(units ?? 0n)} STRK → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${strk(preview.out)} STRK`) : "the size and the time"}. Not on the tape: who.`
-          : "On the tape: the size, the time and your address."}
-      </p>
-
-      {overBalance && (
-        <p className="warn">
-          More than you hold {route === "private" ? "in the pool" : "in your wallet"}.
-          {route === "private" && side === "buy" ? " Shield some STRK in the Vault first." : ""}
+        <p className="disclosure">
+          {route === "private"
+            ? `On the tape: ${preview ? (side === "buy" ? `${strk(units ?? 0n)} STRK → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${strk(preview.out)} STRK`) : "the size and the time"}. Not on the tape: who.`
+            : "On the tape: the size, the time and your address."}
         </p>
-      )}
 
-      <button className="btn wide" onClick={send} disabled={address ? !canSubmit : false}>
-        {!address ? "Connect a wallet" : busy ? "Working…" : side === "buy" ? `Buy $${token.symbol}` : `Sell $${token.symbol}`}
-      </button>
+        {overBalance && (
+          <p className="warn">
+            More than you hold {route === "private" ? "in the pool" : "in your wallet"}.
+            {route === "private" && side === "buy" ? " Shield some STRK in the Vault first." : ""}
+          </p>
+        )}
+
+        <button className="btn wide" onClick={send} disabled={address ? !canSubmit : false}>
+          {!address ? "Connect a wallet" : busy ? "Working…" : side === "buy" ? `Buy $${token.symbol}` : `Sell $${token.symbol}`}
+        </button>
+
+        </>
+      )}
 
       {address && (
         <div className="holdings">

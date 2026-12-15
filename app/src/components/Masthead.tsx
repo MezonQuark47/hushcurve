@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/", label: "The floor" },
   { href: "/launch", label: "File a launch" },
   { href: "/vault", label: "Vault" },
+  { href: "/stats", label: "Stats" },
   { href: "/method", label: "Method" },
 ];
 
@@ -41,9 +42,17 @@ export function Masthead() {
         <div className="mast-row">
           <Link href="/" className="wordmark" aria-label="Hushcurve home">
             <em>Hush</em>curve
-            <svg viewBox="0 0 30 22" aria-hidden="true">
-              <path d="M1 20 C 9 20, 14 17, 18 10 S 25 2, 29 2" fill="none" stroke="currentColor" strokeWidth="2" />
-              <rect x="13" y="9" width="11" height="5" fill="currentColor" transform="rotate(-38 18 11)" />
+            <svg viewBox="40 60 432 400" aria-hidden="true">
+              <path d="M88 408 C224 406 334 356 424 104" fill="none" stroke="currentColor" strokeWidth="38" strokeLinecap="round" />
+              <circle cx="424" cy="104" r="28" fill="currentColor" />
+              <path
+                transform="translate(290 336) rotate(-42.9)"
+                fill="currentColor"
+                stroke="var(--paper)"
+                strokeWidth="18"
+                paintOrder="stroke"
+                d="M-90 -37 L-30 -39 L30 -37 L90 -39 L88 0 L90 39 L30 37 L-30 39 L-90 37 L-88 0 Z"
+              />
             </svg>
           </Link>
           <nav className="nav">
