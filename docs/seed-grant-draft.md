@@ -19,7 +19,7 @@ STRK20 privacy pool on Starknet.
 
 **Project overview**
 
-Hushcurve is a pump.fun-style launchpad built on STRK20. Every token is sold along a bonding curve whose state, trade
+Hushcurve is a bonding-curve token launchpad built on STRK20. Every token is sold along a bonding curve whose state, trade
 sizes and prices are public, so charts, market caps and graduation progress work exactly as traders expect. What is
 missing is the link between a trade and a wallet: orders placed through the STRK20 pool are executed by the launchpad as
 a `privacy_invoke` helper, paid from the buyer's shielded notes and delivered into an open note only the buyer can
@@ -35,9 +35,9 @@ because STRK20 lets an ordinary contract act on private balances.
 **Raise details:** N/A, no external funding, no revenue yet.
 
 **What already works on Sepolia:**
-- Launchpad v3 0x036ca93cc1f52a1970c40ddb8405464d690c7a9a9a62777e3f5e6044c37999a5 with its Ekubo migrator
-  0x01df3691818a7315c3a2bcae889a7335a2a721a64356550d93c87adf6a254364
-- PrivateSwap 0x06a9293f2921f1ff64cbae7f4324b921997d30fd8c521e0f7d88d74ee5f7fe74: private trading of graduated tokens,
+- Launchpad v4 0x00464dc3c0985c1da9db06133630fe8560ac01639206c0fbee5bfe23bb26b18a with its Ekubo migrator
+  0x0693317fa7e3714bd9999cecb102f872bdc86943402bbabaca8c0a47560d7db0
+- PrivateSwap 0x05fceed49562fd10b234dc71beccaba613157749cc9e49764214087a8e95a8c8: private trading of graduated tokens,
   swapping against their Ekubo pools from shielded notes
 - Creator fees: 70% of the 1% trading fee and of the graduated pool's fees, claimable privately into a note
 - A curve taken from launch to a locked Ekubo pool opened at the curve's last price (position #11488):
@@ -108,7 +108,7 @@ because STRK20 lets an ordinary contract act on private balances.
 
 ## Business & financials
 
-**Business model:** 1% fee on the quote side of every curve trade, split as on Pons: 0.7% to the token's creator, 0.3%
+**Business model:** 1% fee on the quote side of every curve trade, split 0.7% to the token's creator, 0.3%
 to the platform. The opening tax paid by snipers goes to the platform. Graduated Ekubo positions keep earning their
 1% pool fee, split the same way on the STRK side; the liquidity itself stays locked.
 
