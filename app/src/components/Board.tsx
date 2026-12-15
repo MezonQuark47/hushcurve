@@ -3,15 +3,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { CURVE_SUPPLY } from "@/lib/config";
-import { marketCap, progress } from "@/lib/curve";
+import { liveMarketCap, progress } from "@/lib/curve";
 import { ago, compact, percent } from "@/lib/format";
 import type { TokenRow } from "@/lib/types";
 import { Sigil } from "./Sigil";
 
-type Sort = "new" | "close" | "busy";
+type Sort = "new" | "hot" | "close" | "busy";
 
 const SORTS: { key: Sort; label: string }[] = [
   { key: "new", label: "Newest" },
+  { key: "hot", label: "Trending" },
   { key: "close", label: "About to graduate" },
   { key: "busy", label: "Most traded" },
 ];
@@ -31,6 +32,7 @@ export function Board({ tokens, now }: { tokens: TokenRow[]; now: number }) {
     const list = [...tokens];
     if (sort === "close") list.sort((a, b) => Number(BigInt(a.tokensLeft) - BigInt(b.tokensLeft)));
     if (sort === "busy") list.sort((a, b) => b.trades - a.trades);
+    if (sort === "hot") list.sort((a, b) => Number(BigInt(b.volume24h) - BigInt(a.volume24h)) || b.trades - a.trades);
     return list;
   }, [tokens, sort]);
 
@@ -89,7 +91,7 @@ export function Board({ tokens, now }: { tokens: TokenRow[]; now: number }) {
                     </Link>
                   </td>
                   <td className="num">
-                    {compact(marketCap({ virtualQuote: BigInt(t.virtualQuote), virtualTokens: BigInt(t.virtualTokens) }))}{" "}
+                    {compact(liveMarketCap(t))}{" "}
                     <span className="muted">STRK</span>
                   </td>
                   <td style={{ width: 190 }}>

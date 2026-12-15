@@ -16,6 +16,9 @@ export const LAUNCHPAD_FROM_BLOCK = deployment.fromBlock;
 export const IS_DEPLOYED = BigInt(deployment.launchpad) !== 0n;
 
 export const POOL = "0x0254a6b2997ef52e9f830ce1f543f6b29768295e8d17e2267d672c552cfe0d91";
+// Ekubo on Sepolia, from ekubo.org/docs/reference/contracts/starknet-sepolia.
+export const EKUBO_CORE = "0x0444a09d96389aa7148f1aada508e30b71299ffe650d9c97fdaae38cb9a23384";
+export const EKUBO_ROUTER = "0x0045f933adf0607292468ad1c1dedaa74d5ad166392590e72676a34d01d7b763";
 export const STRK = "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d";
 export const EXPLORER = "https://sepolia.voyager.online";
 
@@ -26,3 +29,6 @@ export const CURVE_SUPPLY = 8n * 10n ** 26n;
 export const LP_RESERVE = 2n * 10n ** 26n;
 export const VIRTUAL_TOKENS = 1073n * 10n ** 24n;
 export const BPS = 10_000n;
+
+/** What Ready's relayer took from the shielded STRK balance on every private order so far. */
+export const RELAYER_FEE = 2n * ONE;

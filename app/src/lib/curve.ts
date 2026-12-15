@@ -57,6 +57,16 @@ export function marketCap(c: Pick<CurveState, "virtualQuote" | "virtualTokens">)
   return spotPrice(c) * Number(TOTAL_SUPPLY / 10n ** 18n);
 }
 
+/** Live price in STRK per token: the Ekubo pool's once a token has graduated, the curve's before. */
+export function livePrice(t: { phase: string; dexPrice: number | null; virtualQuote: string; virtualTokens: string }): number {
+  if (t.phase === "graduated" && t.dexPrice !== null) return t.dexPrice;
+  return spotPrice({ virtualQuote: BigInt(t.virtualQuote), virtualTokens: BigInt(t.virtualTokens) });
+}
+
+export function liveMarketCap(t: Parameters<typeof livePrice>[0]): number {
+  return livePrice(t) * Number(TOTAL_SUPPLY / 10n ** 18n);
+}
+
 export function progress(tokensLeft: bigint): number {
   return Number(((CURVE_SUPPLY - tokensLeft) * 10_000n) / CURVE_SUPPLY) / 10_000;
 }

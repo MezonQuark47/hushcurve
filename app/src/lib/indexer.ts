@@ -4,6 +4,7 @@ import type { RpcProvider } from "starknet";
 import { CURVE_SUPPLY, IS_DEPLOYED, LAUNCHPAD, LAUNCHPAD_FROM_BLOCK, POOL } from "./config";
 import { decodeEvent, SELECTORS, type LaunchedEvent, type LaunchpadEvent, type TradeEvent } from "./events";
 import { normalize } from "./felt";
+import { poolPrice } from "./ekubo";
 import { cidOf } from "./images";
 import { allProviders, balanceOf } from "./rpc";
 import { cleanLabel } from "./text";
@@ -20,6 +21,7 @@ type TokenAcc = {
   volume: bigint;
   lastTradeAt: number | null;
   poolHeld: bigint | null;
+  dexPrice: number | null;
 };
 
 type Index = {
@@ -34,6 +36,9 @@ type Index = {
 };
 
 const FRESH_MS = 5_000;
+// A page that just launched a token asks for it before the regular sync has run; a
+// miss is answered with a fresh pull, but no more often than this.
+const MISS_MS = 1_500;
 const RETRY_MS = 3_000;
 const HOLDINGS_MS = 20_000;
 const HOLDINGS_PARALLEL = 6;
@@ -60,9 +65,9 @@ const index: Index = store.__hushIndex;
  * Brings the index up to date. When the chain cannot be reached and something was read
  * before, the last good state is served rather than an error.
  */
-async function sync(): Promise<void> {
+async function sync(fresh = FRESH_MS): Promise<void> {
   const now = Date.now();
-  if (now - index.syncedAt < FRESH_MS) return;
+  if (now - index.syncedAt < fresh) return;
   if (now - index.failedAt < RETRY_MS && index.syncedAt > 0) return;
   store.__hushSync ??= pullFromAny().finally(() => {
     store.__hushSync = null;
@@ -155,6 +160,7 @@ function fold(event: LaunchpadEvent) {
       volume: 0n,
       lastTradeAt: null,
       poolHeld: null,
+      dexPrice: null,
     });
     return;
   }
@@ -185,6 +191,7 @@ async function refreshHoldings() {
       const [address, acc] = next;
       try {
         acc.poolHeld = await balanceOf(address, POOL);
+        if (acc.phase === "graduated") acc.dexPrice = await poolPrice(address);
       } catch {
         // keep the last known value
       }
@@ -215,7 +222,17 @@ function tokenRow(address: string, acc: TokenAcc): TokenRow {
     volume: acc.volume.toString(),
     lastTradeAt: acc.lastTradeAt,
     poolHeld: acc.poolHeld === null ? null : acc.poolHeld.toString(),
+    dexPrice: acc.dexPrice,
+    volume24h: volumeSince(address, Date.now() / 1000 - 86_400).toString(),
   };
+}
+
+function volumeSince(token: string, since: number): bigint {
+  let total = 0n;
+  for (let i = index.trades.length - 1; i >= 0 && index.trades[i].timestamp >= since; i--) {
+    if (index.trades[i].token === token) total += index.trades[i].quote;
+  }
+  return total;
 }
 
 function tradeRow(t: TradeEvent): TradeRow {
@@ -249,6 +266,7 @@ export async function getFeed(): Promise<Feed> {
 export async function getToken(address: string): Promise<TokenDetail | null> {
   await sync();
   const key = normalize(address);
+  if (!index.tokens.has(key)) await sync(MISS_MS);
   const acc = index.tokens.get(key);
   if (!acc) return null;
   const trades = index.trades.filter((t) => t.token === key).map(tradeRow);

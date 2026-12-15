@@ -53,8 +53,8 @@ export function Graduation({ token, onSettled }: { token: TokenRow; onSettled: (
     <div className="graduation">
       <span className="stamp done small">Graduated</span>
       <p>
-        This token graduated. Its liquidity sits in a full-range Ekubo position that the migrator holds and
-        can never withdraw. Trade ${token.symbol} on Ekubo from here on.
+        Its liquidity sits in a full-range Ekubo position that the migrator holds and can never withdraw. The slip
+        above trades ${token.symbol} against that pool.
       </p>
       <dl className="receipt">
         <div>

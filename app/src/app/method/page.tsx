@@ -106,6 +106,8 @@ export default function MethodPage() {
         When the last curve token is bought, trading stops and anyone can graduate the token. The 200 million reserved
         tokens and every STRK the curve raised go into a single full-range Ekubo position, opened at the ratio of the
         deposit. The migrator holding that position has no way to withdraw it, so the liquidity is locked for good.
+        Trading carries on from the same token page: the order slip switches to that Ekubo pool and quotes from
+        Ekubo&apos;s router.
       </p>
       <p>
         The migrator is also the Ekubo extension of each pool it creates, and it refuses to let anyone else open one.

@@ -2,10 +2,11 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
-import { BPS, STRK } from "@/lib/config";
+import { BPS, RELAYER_FEE, STRK } from "@/lib/config";
 import { afterBuy, afterSell, feeAt, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
 import { compact, fromUnits, percent, strk, toUnits } from "@/lib/format";
 import { readConfig, readCurve, readFeeBps, type OnChainConfig } from "@/lib/rpc";
+import { EkuboTrade } from "./EkuboTrade";
 import { Graduation } from "./Graduation";
 import type { TokenRow } from "@/lib/types";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
@@ -18,7 +19,13 @@ const OPENING_SLIPPAGE_BPS = 500n;
 const BUY_CHIPS = ["1", "5", "10", "25"];
 const SELL_CHIPS = [25n, 50n, 100n];
 
+/** The curve while it trades, the Ekubo pool once the token has graduated. */
 export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: () => void }) {
+  if (token.phase === "graduated") return <EkuboTrade token={token} onSettled={onSettled} />;
+  return <CurveTrade token={token} onSettled={onSettled} />;
+}
+
+function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => void }) {
   const { account, address, strk20, registered, openPicker } = useWallet();
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [route, setRoute] = useState<"private" | "public">("private");
@@ -73,16 +80,37 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
     if (!units) return null;
     if (side === "buy") {
       const fill = quoteBuy(curve, units, feeBps);
-      return fill && { out: fill.tokensOut, fee: fill.fee, refund: fill.refund, move: priceMove(curve, afterBuy(curve, fill)) };
+      if (!fill) return null;
+      // A private buy never asks for change: when it takes the last tokens it spends only what they cost.
+      const spend = route === "private" ? units - fill.refund : units;
+      return {
+        out: fill.tokensOut,
+        fee: fill.fee,
+        spend,
+        refund: route === "private" ? 0n : fill.refund,
+        finishes: fill.completes,
+        move: priceMove(curve, afterBuy(curve, fill)),
+      };
     }
     const fill = quoteSell(curve, units, feeBps);
-    return fill && { out: fill.quoteOut, fee: fill.fee, refund: 0n, move: priceMove(curve, afterSell(curve, units, fill)) };
+    return (
+      fill && { out: fill.quoteOut, fee: fill.fee, spend: units, refund: 0n, finishes: false, move: priceMove(curve, afterSell(curve, units, fill)) }
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [units, side, feeBps, token.virtualQuote, token.virtualTokens, token.tokensLeft]);
+  }, [units, side, route, feeBps, token.virtualQuote, token.virtualTokens, token.tokensLeft]);
 
   const trading = token.phase === "trading";
-  const overBalance = units !== null && address !== null && units > available;
-  const canSubmit = trading && !!preview && !busy && !overBalance;
+  const spending = preview ? preview.spend : units;
+  const overBalance = spending !== null && address !== null && spending > available;
+  // Ready's relayer is paid from shielded STRK, so a private order that uses all of it cannot go out.
+  const shieldedStrk = shielded.get(STRK);
+  const relayerShort =
+    address !== null &&
+    route === "private" &&
+    shielded.ready &&
+    !overBalance &&
+    (side === "buy" ? (spending ?? 0n) + RELAYER_FEE > shieldedStrk : shieldedStrk < RELAYER_FEE);
+  const canSubmit = trading && !!preview && !busy && !overBalance && !relayerShort;
   const outUnit = side === "buy" ? `$${token.symbol}` : "STRK";
   const inUnit = side === "buy" ? "STRK" : `$${token.symbol}`;
 
@@ -105,23 +133,34 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
       const fee = chainFee ?? (config ? feeAt(config, token.launchedAt, Date.now() / 1000) : baseFee);
       let ok = false;
       if (side === "buy") {
-        const fill = quoteBuy(fresh, units, fee);
+        let quoteIn = units;
+        let fill = quoteBuy(fresh, quoteIn, fee);
         if (!fill) return;
+        if (route === "private" && fill.completes) {
+          // While the anti-snipe fee is still falling the exact cost of the last tokens
+          // moves with every block, so the private route waits for it to settle.
+          if (fee > (config?.feeBps ?? fee)) {
+            setNotice(
+              `This buy takes the last tokens on the curve. Privately that works once the anti-snipe fee is back to ${Number(baseFee) / 100}%, in about ${Math.max(1, Math.ceil(opensAt - Date.now() / 1000))}s. A public buy works now.`,
+            );
+            return;
+          }
+          quoteIn = units - fill.refund;
+          fill = quoteBuy(fresh, quoteIn, fee);
+          if (!fill || fill.refund !== 0n) {
+            setNotice("The curve moved while this was being priced. Nothing was sent; try again.");
+            return;
+          }
+        }
         const minOut = (fill.tokensOut * (BPS - slippage)) / BPS;
         const label = `Buy $${token.symbol}`;
         ok =
           route === "private"
             ? await submit(label, {
                 kind: "private",
-                actions: privateBuy({
-                  token: token.address,
-                  quoteIn: units,
-                  minOut,
-                  recipient: address,
-                  completesCurve: fill.completes,
-                }),
+                actions: privateBuy({ token: token.address, quoteIn, minOut, recipient: address }),
               })
-            : await submit(label, { kind: "public", calls: publicBuy(token.address, units, minOut) });
+            : await submit(label, { kind: "public", calls: publicBuy(token.address, quoteIn, minOut) });
       } else {
         const fill = quoteSell(fresh, units, fee);
         if (!fill) return;
@@ -251,6 +290,12 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
                 : "—"}
             </dd>
           </div>
+          {preview && preview.finishes && route === "private" && (
+            <div title="The rest of the amount you typed stays in your shielded balance.">
+              <dt>Last tokens on the curve</dt>
+              <dd>spends {strk(preview.spend, 4)} STRK</dd>
+            </div>
+          )}
           {preview && preview.refund > 0n && (
             <div>
               <dt>Refund</dt>
@@ -267,7 +312,7 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
 
         <p className="disclosure">
           {route === "private"
-            ? `Public: ${preview ? (side === "buy" ? `${strk(units ?? 0n)} STRK → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${strk(preview.out)} STRK`) : "amount and time"}. Hidden: your wallet.`
+            ? `Public: ${preview ? (side === "buy" ? `${strk(preview.spend)} STRK → ${compact(preview.out)} $${token.symbol}` : `${compact(units ?? 0n)} $${token.symbol} → ${strk(preview.out)} STRK`) : "amount and time"}. Hidden: your wallet.`
             : "Public: amount, time and your wallet address."}
         </p>
 
@@ -275,6 +320,13 @@ export function TradePanel({ token, onSettled }: { token: TokenRow; onSettled: (
           <p className="warn">
             Not enough {route === "private" ? "shielded balance" : "balance in your wallet"}.
             {route === "private" && side === "buy" ? " Shield some STRK first." : ""}
+          </p>
+        )}
+        {relayerShort && (
+          <p className="warn">
+            {side === "buy"
+              ? `Keep about 2 STRK shielded for the relayer fee${shieldedStrk > RELAYER_FEE ? `: buy at most ${strk(shieldedStrk - RELAYER_FEE)} STRK` : ""}.`
+              : "The relayer fee (about 2 STRK) is paid from shielded STRK. Shield a little STRK first."}
           </p>
         )}
 

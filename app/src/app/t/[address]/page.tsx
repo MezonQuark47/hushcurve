@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { use, useEffect, useState } from "react";
 import { hiddenShare } from "@/components/Board";
 import { useFeedContext } from "@/components/FeedProvider";
@@ -10,18 +11,31 @@ import { Tape } from "@/components/Tape";
 import { TradePanel } from "@/components/TradePanel";
 import { useTokenDetail } from "@/hooks/data";
 import { EXPLORER } from "@/lib/config";
-import { marketCap, progress, quoteToComplete, spotPrice } from "@/lib/curve";
+import { liveMarketCap, livePrice, progress, quoteToComplete } from "@/lib/curve";
 import { compact, date, percent, price, shortAddress, strk } from "@/lib/format";
 
 export default function TokenPage({ params }: { params: Promise<{ address: string }> }) {
   const { address } = use(params);
   const { data, error, refresh } = useTokenDetail(address);
+  // Set by the launch form: the token exists on-chain, the index has just not caught up yet.
+  const justLaunched = useSearchParams().get("new") === "1";
+  const [openedAt] = useState(() => Date.now());
   const { refresh: refreshFeed } = useFeedContext();
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() / 1000), 10_000);
     return () => clearInterval(t);
   }, []);
+
+  const stillIndexing = justLaunched && Date.now() - openedAt < 120_000;
+  if (!data && stillIndexing) {
+    return (
+      <div className="empty">
+        <h3>Creating your token…</h3>
+        <p>The launch went through. The page fills in as soon as the token shows up on-chain, usually within a few seconds.</p>
+      </div>
+    );
+  }
 
   if (!data) {
     return (
@@ -37,6 +51,7 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
 
   const { token, trades } = data;
   const curve = { virtualQuote: BigInt(token.virtualQuote), virtualTokens: BigInt(token.virtualTokens) };
+  const graduated = token.phase === "graduated";
   const p = progress(BigInt(token.tokensLeft));
   const share = hiddenShare(token);
   const toGo = quoteToComplete(
@@ -79,12 +94,12 @@ export default function TokenPage({ params }: { params: Promise<{ address: strin
       <section className="strip">
         <div>
           <span className="kicker">Price</span>
-          <strong>{price(spotPrice(curve))}</strong>
-          <span className="sub">STRK per token</span>
+          <strong>{price(livePrice(token))}</strong>
+          <span className="sub">{graduated ? "STRK per token, on Ekubo" : "STRK per token"}</span>
         </div>
         <div>
           <span className="kicker">Market cap</span>
-          <strong>{compact(marketCap(curve))}</strong>
+          <strong>{compact(liveMarketCap(token))}</strong>
           <span className="sub">STRK</span>
         </div>
         <div>

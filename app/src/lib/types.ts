@@ -22,6 +22,10 @@ export type TokenRow = {
   lastTradeAt: number | null;
   /** Circulating supply sitting inside the STRK20 pool, i.e. held privately. */
   poolHeld: string | null;
+  /** STRK per token in the Ekubo pool, once graduated. The curve's last price stops meaning anything then. */
+  dexPrice: number | null;
+  /** Curve volume over the last 24 hours, for the trending sort. */
+  volume24h: string;
 };
 
 export type TradeRow = {

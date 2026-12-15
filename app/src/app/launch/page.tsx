@@ -5,7 +5,7 @@ import { Redacted } from "@/components/Redacted";
 import { Sigil } from "@/components/Sigil";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { privateLaunch, publicLaunch } from "@/lib/actions";
-import { BPS, CURVE_SUPPLY, IS_DEPLOYED, STRK, VIRTUAL_TOKENS } from "@/lib/config";
+import { BPS, CURVE_SUPPLY, IS_DEPLOYED, RELAYER_FEE, STRK, VIRTUAL_TOKENS } from "@/lib/config";
 import { quoteBuy } from "@/lib/curve";
 import { randomSalt } from "@/lib/felt";
 import { cidOf, MAX_IMAGE_BYTES } from "@/lib/images";
@@ -98,6 +98,12 @@ export default function LaunchPage() {
     route === "private" && quoteIn === 0n && "A private launch needs a dev buy. Your tokens go into a shielded note only you can spend.",
     fill?.completes && "That dev buy would buy out the whole curve. Use a smaller amount.",
     address && quoteIn > available && (route === "private" ? "Not enough shielded STRK. Shield some on the Private balance page." : "Not enough STRK in your wallet."),
+    address &&
+      route === "private" &&
+      shielded.ready &&
+      quoteIn <= available &&
+      quoteIn + RELAYER_FEE > available &&
+      "Keep about 2 STRK shielded for the relayer fee, or make the dev buy smaller.",
   ].filter(Boolean) as string[];
 
   async function file() {
@@ -114,7 +120,7 @@ export default function LaunchPage() {
           })
         : await submit(`Launch $${cleanSymbol}`, { kind: "public", calls: publicLaunch(input) });
     setBusy(false);
-    if (ok) router.push(`/t/${predicted}`);
+    if (ok) router.push(`/t/${predicted}?new=1`);
   }
 
   return (

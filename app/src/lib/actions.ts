@@ -9,7 +9,6 @@ export type Strk20Action = STRK20_ACTION;
 
 // The wallet swaps these literals for real values while assembling the transaction.
 const NOTE_0 = "${openNoteIds[0]}";
-const NOTE_1 = "${openNoteIds[1]}";
 
 const ACTION = { launch: "0x0", buy: "0x1", sell: "0x2" } as const;
 
@@ -31,28 +30,19 @@ function canonical(actions: Strk20Action[]): Strk20Action[] {
   });
 }
 
-export function privateBuy(p: {
-  token: string;
-  quoteIn: bigint;
-  minOut: bigint;
-  recipient: string;
-  completesCurve: boolean;
-}): Strk20Action[] {
-  const actions: Strk20Action[] = [
+/**
+ * One open note, always. A buy that finishes the curve is sized by the caller to cost
+ * exactly what the last tokens cost, so there is no change to send back and no second
+ * note for it, a shape the live pool has never been shown to accept. If someone else
+ * trades first and change appears after all, the launchpad reverts with
+ * REFUND_NOTE_REQUIRED and nothing is lost.
+ */
+export function privateBuy(p: { token: string; quoteIn: bigint; minOut: bigint; recipient: string }): Strk20Action[] {
+  return canonical([
     { type: "withdraw", token: STRK, amount: hex(p.quoteIn), recipient: LAUNCHPAD },
     { type: "transfer", token: p.token, amount: "OPEN", recipient: p.recipient },
-  ];
-  // The pool insists that every open note gets filled, so the change note only
-  // exists when this buy really does finish the curve.
-  if (p.completesCurve) {
-    actions.push({ type: "transfer", token: STRK, amount: "OPEN", recipient: p.recipient });
-  }
-  actions.push({
-    type: "invoke",
-    contract: LAUNCHPAD,
-    calldata: [ACTION.buy, p.token, hex(p.quoteIn), hex(p.minOut), NOTE_0, p.completesCurve ? NOTE_1 : "0x0"],
-  });
-  return canonical(actions);
+    { type: "invoke", contract: LAUNCHPAD, calldata: [ACTION.buy, p.token, hex(p.quoteIn), hex(p.minOut), NOTE_0, "0x0"] },
+  ]);
 }
 
 export function privateSell(p: { token: string; tokensIn: bigint; minOut: bigint; recipient: string }): Strk20Action[] {
