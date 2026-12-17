@@ -5,7 +5,7 @@ import { hiddenShare } from "@/lib/curve";
 import { useFeedContext } from "@/components/FeedProvider";
 import { Sigil } from "@/components/Sigil";
 import { CURVE_SUPPLY, QUOTE_SYMBOL } from "@/lib/config";
-import { percent, quote } from "@/lib/format";
+import { percent, quote, supplyShare } from "@/lib/format";
 import { readConfig, type OnChainConfig } from "@/lib/rpc";
 
 export default function StatsPage() {
@@ -96,7 +96,7 @@ export default function StatsPage() {
                   <td className="num">{t.trades}</td>
                   <td className="num">{t.trades ? percent(t.privateTrades / t.trades, 0) : "—"}</td>
                   <td className="num">{quote(BigInt(t.volume), 1)}</td>
-                  <td className="num">{share === null ? "—" : percent(share, 0)}</td>
+                  <td className="num">{share === null ? "—" : supplyShare(share)}</td>
                   <td className="num">{t.phase}</td>
                 </tr>
               );

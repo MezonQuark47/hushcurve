@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { hiddenShare, liveMarketCap, progress } from "@/lib/curve";
 import { QUOTE_SYMBOL } from "@/lib/config";
-import { ago, compact, percent } from "@/lib/format";
+import { ago, compact, isFlat, percent, signedPercent, supplyShare } from "@/lib/format";
 import type { TokenRow } from "@/lib/types";
 import { Sigil } from "./Sigil";
 import { TokenCard } from "./TokenCard";
@@ -174,9 +174,8 @@ export function Board({ tokens, now, loading = false }: { tokens: TokenRow[]; no
                   <td className="num">
                     {compact(liveMarketCap(t))} <span className="muted">{QUOTE_SYMBOL}</span>
                   </td>
-                  <td className={`num ${t.change24h >= 0 ? "buy" : "sell"}`}>
-                    {t.change24h >= 0 ? "+" : "−"}
-                    {percent(Math.abs(t.change24h), 0)}
+                  <td className={`num ${isFlat(t.change24h, 0) ? "muted" : t.change24h >= 0 ? "buy" : "sell"}`}>
+                    {signedPercent(t.change24h, 0)}
                   </td>
                   <td style={{ width: 190 }}>
                     <div className={t.phase === "trading" ? "meter" : "meter done"}>
@@ -187,7 +186,7 @@ export function Board({ tokens, now, loading = false }: { tokens: TokenRow[]; no
                       <span>{t.phase === "trading" ? "trading" : t.phase}</span>
                     </div>
                   </td>
-                  <td className="num">{share === null ? "—" : percent(share, 0)}</td>
+                  <td className="num">{share === null ? "—" : supplyShare(share)}</td>
                   <td className="num">
                     {t.trades} · {t.trades ? percent(t.privateTrades / t.trades, 0) : "—"}
                   </td>

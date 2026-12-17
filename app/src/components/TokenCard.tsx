@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hiddenShare, liveMarketCap, progress, quoteToComplete } from "@/lib/curve";
 import { QUOTE_SYMBOL } from "@/lib/config";
-import { ago, compact, percent, quote, shortAddress } from "@/lib/format";
+import { ago, compact, isFlat, percent, quote, shortAddress, supplyShare } from "@/lib/format";
 import type { TokenRow } from "@/lib/types";
 import { CopyButton } from "./CopyButton";
 import { Sigil } from "./Sigil";
@@ -27,6 +27,8 @@ export function TokenCard({ token: t, serial, now }: { token: TokenRow; serial: 
   const p = progress(BigInt(t.tokensLeft));
   const share = hiddenShare(t);
   const up = t.change24h >= 0;
+  // No trade in a day, or none that moved the price: neither green nor red.
+  const flat = isFlat(t.change24h);
   const toGo =
     t.phase === "trading"
       ? quoteToComplete(
@@ -59,8 +61,12 @@ export function TokenCard({ token: t, serial, now }: { token: TokenRow; serial: 
             {compact(liveMarketCap(t))} <small>{QUOTE_SYMBOL}</small>
           </strong>
         </div>
-        <span className={`change ${up ? "buy" : "sell"}`} title="Price now against 24 hours ago, or against launch for younger tokens">
-          {up ? "▲" : "▼"} {percent(Math.abs(t.change24h), Math.abs(t.change24h) >= 10 ? 0 : 1)}
+        <span
+          className={`change ${flat ? "muted" : up ? "buy" : "sell"}`}
+          title="Price now against 24 hours ago, or against launch for younger tokens"
+        >
+          {flat ? "" : up ? "▲ " : "▼ "}
+          {percent(Math.abs(t.change24h), Math.abs(t.change24h) >= 10 ? 0 : 1)}
         </span>
       </div>
 
@@ -75,7 +81,7 @@ export function TokenCard({ token: t, serial, now }: { token: TokenRow; serial: 
       <div className="card-tags">
         {t.privateLaunch && <span className="tag withheld">Creator withheld</span>}
         {t.phase === "graduated" && <span className="tag graduated">Graduated</span>}
-        {share !== null && share >= 0.005 && <span className="tag">{percent(share, 0)} held privately</span>}
+        {share !== null && share > 0 && <span className="tag">{supplyShare(share)} held privately</span>}
       </div>
 
       <div className="card-foot">
