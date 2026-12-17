@@ -24,7 +24,7 @@ import { commitAt, downloadSeed, newSeed, storeSeed } from "@/lib/creatorKey";
 import { quoteBuy } from "@/lib/curve";
 import { randomSalt } from "@/lib/felt";
 import { cidOf, MAX_IMAGE_BYTES } from "@/lib/images";
-import { compact, percent, quote, shortAddress, toQuote } from "@/lib/format";
+import { amountInput, compact, percent, quote, shortAddress, toQuote } from "@/lib/format";
 import { predictTokenAddress, readConfig, type OnChainConfig } from "@/lib/rpc";
 import { byteLength, cleanLabel } from "@/lib/text";
 import { submit } from "@/state/jobs";
@@ -113,11 +113,16 @@ export default function LaunchPage() {
   }, [config]);
 
   const available = route === "private" ? shielded.get(QUOTE) : wallet.balance;
+  // Until the wallet answers, a zero here would be a guess.
+  const availableKnown = route === "private" ? shielded.ready : wallet.ready;
+  const hasImage = !!localPreview || !!cidOf(image);
   const shieldedStrk = shielded.get(STRK);
   const problems = [
     !cleanName && "Give it a name.",
     byteLength(cleanName) > 32 && "Names stop at 32 bytes. Letters like ç take two, emoji four.",
     !cleanSymbol && "Give it a ticker.",
+    // The contract only counts bytes; plain letters and digits keep a ticker from posing as another.
+    cleanSymbol && !/^[A-Z0-9]+$/.test(cleanSymbol) && "Tickers use the letters A to Z and digits only.",
     byteLength(cleanSymbol) > 12 && "Tickers stop at 12 bytes.",
     image && !cidOf(image) && "Images are IPFS only: upload one, or paste an ipfs:// link.",
     route === "private" && quoteIn === 0n && "A private launch needs a dev buy. Your tokens go into a shielded note only you can spend.",
@@ -125,7 +130,7 @@ export default function LaunchPage() {
       fill.tokensOut > MAX_DEV_BUY &&
       `A dev buy stops at 5% of supply (50M tokens)${maxDevBuy ? `, about ${quote(maxDevBuy)} ${QUOTE_SYMBOL}` : ""}.`,
     address &&
-      (route === "public" || shielded.ready) &&
+      availableKnown &&
       quoteIn > available &&
       (route === "private"
         ? `Not enough shielded ${QUOTE_SYMBOL}. Shield some on the Private balance page.`
@@ -209,7 +214,7 @@ export default function LaunchPage() {
                 </span>
               )}
               <span>
-                <b>{uploading ? "Pinning to IPFS…" : image ? "Replace the image" : "Drop an image here, or click to choose"}</b>
+                <b>{uploading ? "Pinning to IPFS…" : hasImage ? "Replace the image" : "Drop an image here, or click to choose"}</b>
                 <small>PNG, JPEG, GIF or WebP, up to 1 MB. Location and camera data are stripped before pinning.</small>
               </span>
               <input
@@ -239,7 +244,7 @@ export default function LaunchPage() {
           <label className="field">
             <span className="kicker">Dev buy</span>
             <div className="amount-row">
-              <input className="input big" inputMode="decimal" value={opening} onChange={(e) => setOpening(e.target.value)} />
+              <input className="input big" inputMode="decimal" value={opening} onChange={(e) => setOpening(amountInput(e.target.value))} />
               <span className="unit">{QUOTE_SYMBOL}</span>
             </div>
           </label>
@@ -274,7 +279,7 @@ export default function LaunchPage() {
           </button>
           <span className="muted" style={{ fontSize: 13 }}>
             {address
-              ? `${route === "private" ? "Shielded balance" : "Wallet balance"}: ${quote(available)} ${QUOTE_SYMBOL}`
+              ? `${route === "private" ? "Shielded balance" : "Wallet balance"}: ${availableKnown ? quote(available) : "—"} ${QUOTE_SYMBOL}`
               : `Private launches need Ready on ${NETWORK_LABEL} with some shielded ${QUOTE_SYMBOL}.`}
           </span>
         </div>
@@ -328,14 +333,6 @@ export default function LaunchPage() {
               <li>Every later trade</li>
             </ul>
           </div>
-          <div style={{ gridColumn: "1 / -1" }}>
-            <h4>Anti-snipe</h4>
-            <p style={{ margin: 0, color: "var(--ink-2)" }}>
-              {config
-                ? `Your dev buy pays the normal ${Number(config.feeBps) / 100}% fee and stops at 5% of supply. Everyone else pays ${Number(config.snipeStartBps) / 100}% at launch, falling to ${Number(config.feeBps) / 100}% over ${config.snipeWindow} seconds, and one order can take at most 5.5% of supply in that time.`
-                : "Your dev buy pays the normal fee. Trades right after launch pay a falling anti-snipe fee."}
-            </p>
-          </div>
           <div>
             <h4>Private</h4>
             <ul>
@@ -343,6 +340,14 @@ export default function LaunchPage() {
               <li>{route === "private" ? "Where the creator's tokens sit" : "—"}</li>
               <li>{route === "private" ? "When the creator sells" : "—"}</li>
             </ul>
+          </div>
+          <div style={{ gridColumn: "1 / -1" }}>
+            <h4>Anti-snipe</h4>
+            <p style={{ margin: 0, color: "var(--ink-2)" }}>
+              {config
+                ? `Your dev buy pays the normal ${Number(config.feeBps) / 100}% fee and stops at 5% of supply. Everyone else pays ${Number(config.snipeStartBps) / 100}% at launch, falling to ${Number(config.feeBps) / 100}% over ${config.snipeWindow} seconds, and one order can take at most 5.5% of supply in that time.`
+                : "Your dev buy pays the normal fee. Trades right after launch pay a falling anti-snipe fee."}
+            </p>
           </div>
         </div>
       </aside>
