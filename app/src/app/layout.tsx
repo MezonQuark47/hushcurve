@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Martian_Mono, Newsreader, Schibsted_Grotesk } from "next/font/google";
+import { BottomPlate, TopPlate } from "@/components/Backdrop";
+import { Colophon } from "@/components/Colophon";
 import { Masthead } from "@/components/Masthead";
 import { Wire } from "@/components/Wire";
 import { Jobs } from "@/components/Jobs";
@@ -32,14 +34,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <FeedProvider>
           <Masthead />
           <Wire />
+          <TopPlate />
           <main className="page">{children}</main>
-          <footer className="page colophon">
-            <span>Hushcurve runs on Starknet Sepolia testnet. Tokens and STRK here have no real value.</span>
-            <span>
-              Private trades settle through the <a href="https://strk20.starknet.io" target="_blank" rel="noreferrer">STRK20</a>{" "}
-              privacy pool.
-            </span>
-          </footer>
+          <Colophon />
+          <BottomPlate />
           <Jobs />
           <WalletPicker />
         </FeedProvider>

@@ -30,6 +30,7 @@ body {
 }
 
 body {
+  position: relative;
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);
@@ -743,6 +744,18 @@ a {
   text-transform: uppercase;
 }
 
+.venue {
+  margin-left: 8px;
+  padding: 1px 4px 0;
+  border: 1px solid var(--rule);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  vertical-align: 1px;
+}
+
 .empty {
   padding: 70px 0 80px;
   text-align: center;
@@ -937,6 +950,19 @@ a {
 .chart .area {
   fill: url(#chart-hatch);
   opacity: 0.55;
+}
+
+.chart .line.tail {
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  stroke-linecap: butt;
+}
+
+.chart .quiet {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 13px;
+  fill: var(--ink-3);
 }
 
 .chart .cross {
@@ -1667,9 +1693,10 @@ a {
   align-self: start;
 }
 
-/* Two cards in one column: a sticky slip would ride over the one below it. */
+/* Two cards in one column: a sticky slip would ride over the one below it. Still
+   positioned, so the perforated edge stays on the card. */
 .side-col .slip {
-  position: static;
+  position: relative;
 }
 
 .creator-fees .link {
@@ -1733,16 +1760,198 @@ a {
 /* ---------- colophon ---------- */
 
 .colophon {
+  position: relative;
+  margin-top: 64px;
+  padding-top: 38px;
+  padding-bottom: 30px;
+  border-top: 3px double var(--ink);
+}
+
+.colophon-stamp {
+  position: absolute;
+  top: -15px;
+  right: 14px;
+  font-size: 10.5px;
+  background: var(--paper);
+}
+
+.colophon-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 0.6fr) minmax(0, 0.6fr) minmax(0, 1fr);
+  gap: 44px;
+  padding-bottom: 38px;
+}
+
+.colophon .wordmark {
+  font-size: 30px;
+}
+
+.colophon .wordmark svg {
+  width: 24px;
+  height: 23px;
+  margin-right: 8px;
+}
+
+.colophon-motto {
+  margin: 20px 0 10px;
+  font-family: var(--serif);
+  font-size: 23px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.colophon-about {
+  margin: 0;
+  max-width: 38ch;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.colophon-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.colophon-col .kicker {
+  margin-bottom: 6px;
+}
+
+.colophon-col a {
+  color: var(--ink-2);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.colophon-col a:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.colophon-contracts {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+
+.colophon-contracts div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding-bottom: 7px;
+  border-bottom: 1px dashed var(--rule);
+}
+
+.colophon-contracts dt {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.colophon-contracts dd {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+.colophon-base {
   display: flex;
   justify-content: space-between;
   gap: 20px;
-  padding-top: 18px;
-  padding-bottom: 40px;
+  padding-top: 14px;
   border-top: 1px solid var(--ink);
   font-family: var(--mono);
   font-size: 10.5px;
   color: var(--ink-3);
-  margin-top: 20px;
+}
+
+/* ---------- backdrop ---------- */
+
+/* Registration crosses down the side margins, faded out before the column starts. */
+body::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cpath d='M48 44.5v7M44.5 48h7' stroke='%23c4bdab' stroke-width='1'/%3E%3C/svg%3E");
+  background-position: center 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(50% - 700px), transparent calc(50% - 640px), transparent calc(50% + 640px), #000 calc(50% + 700px));
+  mask-image: linear-gradient(90deg, #000 calc(50% - 700px), transparent calc(50% - 640px), transparent calc(50% + 640px), #000 calc(50% + 700px));
+}
+
+.plate-anchor {
+  position: relative;
+  height: 0;
+}
+
+.plate {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.plate-anchor.bottom .plate {
+  top: auto;
+  right: auto;
+  bottom: 0;
+  left: 0;
+}
+
+.plate-curve {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1;
+  stroke-dasharray: 1;
+  animation: draw 1.8s var(--ease) both;
+}
+
+.plate-curve.marked {
+  stroke: var(--ink-3);
+  stroke-opacity: 0.6;
+  stroke-dasharray: 0.004 0.006;
+  animation: fade 1.2s 0.9s both;
+}
+
+.plate-ticks {
+  fill: none;
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.plate-dot,
+.plate-bar {
+  fill: var(--ink-3);
+}
+
+.plate-leader {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 0.8;
+}
+
+.plate-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  fill: var(--ink-3);
+}
+
+.plate-dot,
+.plate-bar,
+.plate-leader,
+.plate-label {
+  animation: fade 1s 1.2s both;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
 }
 
 /* ---------- reveal on load ---------- */
@@ -2234,6 +2443,24 @@ a {
 .chart .vol-rule {
   stroke: var(--rule);
   stroke-dasharray: 1 3;
+}
+
+.chart .mark {
+  stroke: var(--paper);
+  stroke-width: 1.5;
+}
+
+.chart .mark.up {
+  fill: var(--buy);
+}
+
+.chart .mark.down {
+  fill: var(--sell);
+}
+
+.chart .mark.launch {
+  fill: var(--paper-hi);
+  stroke: var(--ink);
 }
 
 .chart .now-line line {

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { NETWORK_LABEL } from "@/lib/config";
 import { onWrongNetwork, useWallet } from "@/state/wallet";
 import { useFeedContext } from "./FeedProvider";
+import { Mark } from "./Mark";
 import { WalletButton } from "./WalletButton";
 
 const LINKS = [
@@ -42,18 +43,7 @@ export function Masthead() {
         <div className="mast-row">
           <Link href="/" className="wordmark" aria-label="Hushcurve home">
             <em>Hush</em>curve
-            <svg viewBox="40 60 432 400" aria-hidden="true">
-              <path d="M88 408 C224 406 334 356 424 104" fill="none" stroke="currentColor" strokeWidth="38" strokeLinecap="round" />
-              <circle cx="424" cy="104" r="28" fill="currentColor" />
-              <path
-                transform="translate(290 336) rotate(-42.9)"
-                fill="currentColor"
-                stroke="var(--paper)"
-                strokeWidth="18"
-                paintOrder="stroke"
-                d="M-90 -37 L-30 -39 L30 -37 L90 -39 L88 0 L90 39 L30 37 L-30 39 L-90 37 L-88 0 Z"
-              />
-            </svg>
+            <Mark />
           </Link>
           <nav className="nav">
             {LINKS.map((l) => (
