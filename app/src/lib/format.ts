@@ -20,6 +20,18 @@ export function fromUnits(value: bigint, digits = 4, decimals = 18): string {
   return (negative ? "-" : "") + whole.toLocaleString("en-US") + (fracStr ? "." + fracStr : "");
 }
 
+/**
+ * What an amount field keeps of a keystroke or a paste: digits and one decimal point.
+ * A single comma is a decimal comma ("1,5"); next to a point, or repeated, commas
+ * separate thousands ("2,757.18").
+ */
+export function amountInput(value: string): string {
+  const commas = (value.match(/,/g) ?? []).length;
+  const v = (value.includes(".") || commas > 1 ? value.replace(/,/g, "") : value.replace(",", ".")).replace(/[^\d.]/g, "");
+  const dot = v.indexOf(".");
+  return dot === -1 ? v : v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, "");
+}
+
 export const toQuote = (value: string) => toUnits(value, QUOTE_DECIMALS);
 export const fromQuote = (value: bigint, digits = 4) => fromUnits(value, digits, QUOTE_DECIMALS);
 
@@ -68,8 +80,28 @@ export function price(value: number): string {
   return value.toPrecision(3);
 }
 
+/** Whether a fraction shows as zero at this many decimals, and so moves neither up nor down. */
+export function isFlat(value: number, digits = 1): boolean {
+  return Number((value * 100).toFixed(digits)) === 0;
+}
+
 export function percent(value: number, digits = 1): string {
-  return `${(value * 100).toFixed(digits)}%`;
+  // A tiny negative would print as -0.0%, a loss that is not there.
+  return `${(isFlat(value, digits) ? 0 : value * 100).toFixed(digits)}%`;
+}
+
+/** A change with its sign: "+4.2%", "−1.0%", and a plain "0.0%" when it rounds away. */
+export function signedPercent(value: number, digits = 1): string {
+  if (isFlat(value, digits)) return percent(0, digits);
+  return `${value > 0 ? "+" : "−"}${percent(Math.abs(value), digits)}`;
+}
+
+/** A share of supply in whole percent, without rounding a small holding down to nothing. */
+export function supplyShare(value: number): string {
+  if (value <= 0) return "0%";
+  if (value < 0.01) return "<1%";
+  if (value > 0.99 && value < 1) return ">99%";
+  return percent(value, 0);
 }
 
 export function shortAddress(address: string): string {
