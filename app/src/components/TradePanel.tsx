@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { privateBuy, privateSell, publicBuy, publicSell } from "@/lib/actions";
 import { BPS, MAX_EARLY_BUY, ONE, QUOTE, QUOTE_IS_STRK, QUOTE_SYMBOL, RELAYER_FEE, SHIELDED_TOKENS, STRK } from "@/lib/config";
 import { afterBuy, afterSell, feeAt, priceMove, quoteBuy, quoteSell, type CurveState } from "@/lib/curve";
-import { compact, fromQuote, fromUnits, percent, quote, strk, toQuote, toUnits } from "@/lib/format";
+import { amountInput, compact, fromQuote, fromUnits, quote, signedPercent, strk, toQuote, toUnits } from "@/lib/format";
 import { readConfig, readCurve, readFeeBps, type OnChainConfig } from "@/lib/rpc";
 import { EkuboTrade } from "./EkuboTrade";
 import { Graduation } from "./Graduation";
@@ -191,26 +191,38 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
     }
   }
 
-  /** Everything spendable. With a STRK quote, the relayer's fee stays in the pool and a little gas in the wallet. */
+  /** An amount typed for one side means nothing on the other: STRK in, tokens out. */
+  function pickSide(next: "buy" | "sell") {
+    if (next === side) return;
+    setSide(next);
+    setAmount("");
+    setNotice(null);
+  }
+
+  /**
+   * Everything spendable, cut to four decimals. With a STRK quote, the relayer's fee stays
+   * in the pool and a little gas in the wallet.
+   */
   function setMax() {
     const reserve = !QUOTE_IS_STRK ? 0n : route === "private" ? RELAYER_FEE : ONE;
     const total = route === "private" ? shielded.get(QUOTE) : walletQuote.balance;
-    setAmount(fromQuote(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
+    setAmount(fromQuote(total > reserve ? total - reserve : 0n, 4).replace(/,/g, ""));
   }
 
+  /** A share of the tokens held. 100% stays exact so no dust is left behind. */
   function chipValue(pct: bigint) {
     const v = (available * pct) / 100n;
-    setAmount(fromUnits(v, 18).replace(/,/g, ""));
+    setAmount(fromUnits(v, pct === 100n ? 18 : 4).replace(/,/g, ""));
   }
 
   return (
     <aside className="slip" aria-label="Order slip">
       {trading && (
       <div className="slip-tabs" role="group" aria-label="Side">
-        <button aria-pressed={side === "buy"} onClick={() => setSide("buy")}>
+        <button aria-pressed={side === "buy"} onClick={() => pickSide("buy")}>
           Buy
         </button>
-        <button aria-pressed={side === "sell"} onClick={() => setSide("sell")}>
+        <button aria-pressed={side === "sell"} onClick={() => pickSide("sell")}>
           Sell
         </button>
       </div>
@@ -234,7 +246,7 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
               inputMode="decimal"
               placeholder="0.0"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => setAmount(amountInput(e.target.value))}
               disabled={!trading}
             />
             <span className="unit">{inUnit}</span>
@@ -297,7 +309,7 @@ function CurveTrade({ token, onSettled }: { token: TokenRow; onSettled: () => vo
           </div>
           <div>
             <dt>Price impact</dt>
-            <dd>{preview ? `${preview.move > 0 ? "+" : ""}${percent(preview.move)}` : "—"}</dd>
+            <dd>{preview ? signedPercent(preview.move) : "—"}</dd>
           </div>
           <div>
             <dt>Min. received</dt>

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BPS, ONE, QUOTE, QUOTE_IS_STRK, QUOTE_SYMBOL, RELAYER_FEE, SHIELDED_TOKENS, STRK } from "@/lib/config";
 import { poolKey, quoteSwap, swapCalls, type PoolKey } from "@/lib/ekubo";
-import { compact, fromQuote, fromUnits, quote, strk, toQuote, toUnits } from "@/lib/format";
+import { amountInput, compact, fromQuote, fromUnits, quote, strk, toQuote, toUnits } from "@/lib/format";
 import { privateSwap } from "@/lib/swap";
 import type { TokenRow } from "@/lib/types";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
@@ -120,23 +120,31 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
     }
   }
 
+  /** An amount typed for one side means nothing on the other: STRK in, tokens out. */
+  function pickSide(next: "buy" | "sell") {
+    if (next === side) return;
+    setSide(next);
+    setAmount("");
+  }
+
   function setMax() {
     const reserve = !QUOTE_IS_STRK ? 0n : route === "private" ? RELAYER_FEE : ONE;
     const total = route === "private" ? shielded.get(QUOTE) : walletQuote.balance;
-    setAmount(fromQuote(total > reserve ? total - reserve : 0n, 18).replace(/,/g, ""));
+    setAmount(fromQuote(total > reserve ? total - reserve : 0n, 4).replace(/,/g, ""));
   }
 
+  /** 100% stays exact so no dust is left behind; the smaller chips are cut to four decimals. */
   function chipValue(pct: bigint) {
-    setAmount(fromUnits((available * pct) / 100n, 18).replace(/,/g, ""));
+    setAmount(fromUnits((available * pct) / 100n, pct === 100n ? 18 : 4).replace(/,/g, ""));
   }
 
   return (
     <aside className="slip" aria-label="Order slip">
       <div className="slip-tabs" role="group" aria-label="Side">
-        <button aria-pressed={side === "buy"} onClick={() => setSide("buy")}>
+        <button aria-pressed={side === "buy"} onClick={() => pickSide("buy")}>
           Buy
         </button>
-        <button aria-pressed={side === "sell"} onClick={() => setSide("sell")}>
+        <button aria-pressed={side === "sell"} onClick={() => pickSide("sell")}>
           Sell
         </button>
       </div>
@@ -149,7 +157,7 @@ export function EkuboTrade({ token, onSettled }: { token: TokenRow; onSettled: (
       <label className="field">
         <span className="kicker">You pay</span>
         <div className="amount-row">
-          <input className="input big" inputMode="decimal" placeholder="0.0" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <input className="input big" inputMode="decimal" placeholder="0.0" value={amount} onChange={(e) => setAmount(amountInput(e.target.value))} />
           <span className="unit">{side === "buy" ? QUOTE_SYMBOL : `$${token.symbol}`}</span>
         </div>
       </label>
