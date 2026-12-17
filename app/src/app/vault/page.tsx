@@ -6,8 +6,8 @@ import { Sigil } from "@/components/Sigil";
 import { usePrivateBalances, usePublicBalance } from "@/hooks/data";
 import { READY_STORE_URL, Setup } from "@/components/Setup";
 import { shield, unshield } from "@/lib/actions";
-import { BASE_ASSETS, SHIELDED_TOKENS, STRK } from "@/lib/config";
-import { compact, fromUnits, toUnits } from "@/lib/format";
+import { BASE_ASSETS, ONE, SHIELDED_TOKENS, STRK } from "@/lib/config";
+import { amountInput, compact, fromUnits, toUnits } from "@/lib/format";
 import { submit } from "@/state/jobs";
 import { useWallet } from "@/state/wallet";
 
@@ -29,6 +29,15 @@ export default function VaultPage() {
   const outSymbol = outBase ? outBase.symbol : `$${tokens.find((t) => t.address === outToken)?.symbol ?? ""}`;
   // Launch tokens have 18 decimals; base assets carry their own.
   const outDecimals = outBase?.decimals ?? 18;
+
+  // Shielding is a normal transaction, and on Starknet its fee is paid in STRK.
+  const gasReserve = BigInt(inAsset.address) === BigInt(STRK) ? ONE : 0n;
+  const shieldable = walletIn.balance > gasReserve ? walletIn.balance - gasReserve : 0n;
+  const shieldUnits = toUnits(shieldAmount, inAsset.decimals);
+  const overWallet = walletIn.ready && shieldUnits !== null && shieldUnits > walletIn.balance;
+  const noGasLeft = walletIn.ready && shieldUnits !== null && !overWallet && shieldUnits > shieldable;
+  const outUnits = toUnits(outAmount, outDecimals);
+  const overShielded = shielded.ready && outUnits !== null && outUnits > shielded.get(outToken);
 
   async function doShield() {
     const amount = toUnits(shieldAmount, inAsset.decimals);
@@ -178,15 +187,26 @@ export default function VaultPage() {
             </select>
           )}
           <div className="amount-row">
-            <input className="input big" inputMode="decimal" placeholder="0.0" value={shieldAmount} onChange={(e) => setShieldAmount(e.target.value)} />
+            <input
+              className="input big"
+              inputMode="decimal"
+              placeholder="0.0"
+              value={shieldAmount}
+              onChange={(e) => setShieldAmount(amountInput(e.target.value))}
+            />
             <span className="unit">{inAsset.symbol}</span>
           </div>
           <div className="chips">
-            <button onClick={() => setShieldAmount(fromUnits(walletIn.balance, inAsset.decimals, inAsset.decimals).replace(/,/g, ""))}>
-              All {fromUnits(walletIn.balance, 2, inAsset.decimals)}
+            <button
+              onClick={() => setShieldAmount(fromUnits(shieldable, 4, inAsset.decimals).replace(/,/g, ""))}
+              title={gasReserve ? "Leaves 1 STRK in the wallet to pay for the transaction" : undefined}
+            >
+              Max {fromUnits(shieldable, 2, inAsset.decimals)}
             </button>
           </div>
-          <button className="btn wide" onClick={doShield} disabled={!toUnits(shieldAmount, inAsset.decimals)}>
+          {overWallet && <p className="warn">More than your wallet holds.</p>}
+          {noGasLeft && <p className="warn">Leave about 1 STRK in the wallet to pay for this transaction.</p>}
+          <button className="btn wide" onClick={doShield} disabled={!shieldUnits || overWallet || noGasLeft}>
             Shield {inAsset.symbol}
           </button>
         </section>
@@ -209,13 +229,20 @@ export default function VaultPage() {
             ))}
           </select>
           <div className="amount-row">
-            <input className="input big" inputMode="decimal" placeholder="0.0" value={outAmount} onChange={(e) => setOutAmount(e.target.value)} />
+            <input
+              className="input big"
+              inputMode="decimal"
+              placeholder="0.0"
+              value={outAmount}
+              onChange={(e) => setOutAmount(amountInput(e.target.value))}
+            />
             <span className="unit">{outSymbol}</span>
           </div>
           <div className="chips">
             <button onClick={() => setOutAmount(fromUnits(shielded.get(outToken), outDecimals, outDecimals).replace(/,/g, ""))}>All</button>
           </div>
-          <button className="btn wide ghost" onClick={doUnshield} disabled={!toUnits(outAmount, outDecimals)}>
+          {overShielded && <p className="warn">More than you have shielded.</p>}
+          <button className="btn wide ghost" onClick={doUnshield} disabled={!outUnits || overShielded}>
             Unshield to wallet
           </button>
         </section>
