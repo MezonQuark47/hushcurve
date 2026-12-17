@@ -98,6 +98,10 @@ export function Setup({ walletStrk, shieldedStrk, onRegistered }: { walletStrk: 
     },
   ];
 
+  // Connected and on the right network, but the wallet has not answered for its notes yet:
+  // the last step would read as undone for someone who finished it long ago.
+  if (onSepolia && shieldedStrk === null && registered !== false) return null;
+
   const current = steps.findIndex((s) => !s.done);
   if (current === -1) return null;
 

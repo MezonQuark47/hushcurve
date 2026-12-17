@@ -9,17 +9,27 @@ function usePoll<T>(load: () => Promise<T>, everyMs: number, key: string) {
   const [error, setError] = useState<string | null>(null);
   const loadRef = useRef(load);
   loadRef.current = load;
+  // Bumped whenever the key changes, so an answer still on its way for the old key is dropped.
+  const generation = useRef(0);
 
   const refresh = useCallback(async () => {
+    const asked = generation.current;
     try {
-      setData(await loadRef.current());
+      const next = await loadRef.current();
+      if (asked !== generation.current) return;
+      setData(next);
       setError(null);
     } catch (err) {
+      if (asked !== generation.current) return;
       setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
 
   useEffect(() => {
+    // Whatever was loaded for another wallet or token says nothing about this one.
+    generation.current += 1;
+    setData(null);
+    setError(null);
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
@@ -66,7 +76,10 @@ export function usePrivateBalances(tokens: string[]) {
   const key = tokens.join(",");
   const { data, error, refresh } = usePoll(
     async () => {
-      if (!account || !strk20 || tokens.length === 0) return new Map<string, bigint>();
+      if (!account || tokens.length === 0) return new Map<string, bigint>();
+      // The wallet has not said yet whether it speaks STRK20. Zero would only be a guess.
+      if (strk20 === null) return null;
+      if (!strk20) return new Map<string, bigint>();
       try {
         const entries = await account.strk20Balances(tokens);
         if (useWallet.getState().registered !== true) useWallet.setState({ registered: true });
@@ -94,5 +107,5 @@ export function usePublicBalance(token: string | null) {
     15000,
     `${token}|${address}`,
   );
-  return { balance: data ?? 0n, refresh };
+  return { balance: data ?? 0n, ready: data !== null, refresh };
 }
