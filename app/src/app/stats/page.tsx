@@ -33,7 +33,7 @@ export default function StatsPage() {
       <span className="kicker">Live from Starknet Sepolia</span>
       <h1>Stats</h1>
       <p className="lede" style={{ maxWidth: "34em" }}>
-        Read directly from launchpad events and STRK20 pool balances. Nothing here is self-reported.
+        Read directly from launchpad events, Ekubo swaps and STRK20 pool balances. Nothing here is self-reported.
       </p>
 
       <section className="figures stats-figures">
@@ -43,7 +43,7 @@ export default function StatsPage() {
           value={String(trades)}
           note={trades ? `${percent(viaPool / trades, 0)} private` : "none yet"}
         />
-        <Figure label="Volume" value={quote(volume, 1)} unit={QUOTE_SYMBOL} note="buys and sells on bonding curves" />
+        <Figure label="Volume" value={quote(volume, 1)} unit={QUOTE_SYMBOL} note="on bonding curves and graduated Ekubo pools" />
         <Figure
           label="Held privately"
           value={unseen === null ? "—" : percent(unseen, 1)}

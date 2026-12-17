@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { QUOTE_DECIMALS, QUOTE_SYMBOL, VIRTUAL_TOKENS } from "@/lib/config";
 import { livePrice, spotPrice } from "@/lib/curve";
-import { compact, date, price, quote } from "@/lib/format";
+import { ago, compact, date, price, quote } from "@/lib/format";
 import type { TokenRow, TradeRow } from "@/lib/types";
 
 const FRAMES = [
@@ -21,29 +21,32 @@ const HEIGHT = 340;
 const PAD = { top: 16, right: 74, bottom: 26, left: 0 };
 // The lower band of the chart carries volume.
 const VOLUME_SHARE = 0.2;
-
-const afterPrice = (t: TradeRow) => spotPrice({ virtualQuote: BigInt(t.virtualQuote), virtualTokens: BigInt(t.virtualTokens) });
+// With fewer candles than this the chart opens on the line: two candles in an empty frame say little.
+const FEW_CANDLES = 3;
+// The line starts a little in from the frame, so a dev buy in the launch transaction is not drawn on its edge.
+const LINE_INSET = 14;
+// Past this many trades the marks on the line turn into noise.
+const MAX_MARKS = 40;
 
 /** Candles only where trades happened; a quiet hour on a young curve is not a flat candle. */
 function toCandles(open: number, trades: TradeRow[], frame: number): Candle[] {
   const out: Candle[] = [];
   let prev = open;
   for (const tr of trades) {
-    const p = afterPrice(tr);
     const t = Math.floor(tr.timestamp / frame) * frame;
     let c = out[out.length - 1];
     if (!c || c.t !== t) {
       c = { t, o: prev, h: prev, l: prev, c: prev, buys: 0, sells: 0, n: 0 };
       out.push(c);
     }
-    c.h = Math.max(c.h, p);
-    c.l = Math.min(c.l, p);
-    c.c = p;
+    c.h = Math.max(c.h, tr.price);
+    c.l = Math.min(c.l, tr.price);
+    c.c = tr.price;
     const amount = Number(BigInt(tr.quote)) / 10 ** QUOTE_DECIMALS;
     if (tr.isBuy) c.buys += amount;
     else c.sells += amount;
     c.n += 1;
-    prev = p;
+    prev = tr.price;
   }
   return out;
 }
@@ -58,10 +61,11 @@ function defaultFrame(launchedAt: number): number {
 
 export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRow[] }) {
   const box = useRef<HTMLDivElement>(null);
+  const open = spotPrice({ virtualQuote: BigInt(token.initialVirtualQuote), virtualTokens: VIRTUAL_TOKENS });
   const [width, setWidth] = useState(720);
   const [hover, setHover] = useState<number | null>(null);
-  const [mode, setMode] = useState<Mode>("candles");
   const [frame, setFrame] = useState(() => defaultFrame(token.launchedAt));
+  const [mode, setMode] = useState<Mode>(() => (toCandles(open, trades, frame).length < FEW_CANDLES ? "line" : "candles"));
 
   useEffect(() => {
     if (!box.current) return;
@@ -70,7 +74,6 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
     return () => ro.disconnect();
   }, []);
 
-  const open = spotPrice({ virtualQuote: BigInt(token.initialVirtualQuote), virtualTokens: VIRTUAL_TOKENS });
   const now = livePrice(token);
   const candles = useMemo(() => toCandles(open, trades, frame), [open, trades, frame]);
 
@@ -84,33 +87,54 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
   const y = (p: number) => PAD.top + (1 - (p - lo) / (hi - lo || 1)) * priceH;
   const ticks = [0, 1, 2, 3].map((i) => lo + ((hi - lo) * i) / 3);
 
-  // Candles sit in equal slots, with room on the right for the current price.
+  // Candles sit in equal slots, right-aligned so the latest one is next to the
+  // current-price tag however few there are.
   const slots = Math.max(candles.length + 2, 16);
   const slotW = innerW / slots;
-  const cx = (i: number) => PAD.left + slotW * (i + 0.5);
+  const first = slots - 2 - candles.length;
+  const cx = (i: number) => PAD.left + slotW * (first + i + 0.5);
   const bodyW = Math.max(2, Math.min(14, slotW * 0.62));
   const maxVol = Math.max(1e-9, ...candles.map((c) => c.buys + c.sells));
   const volTop = PAD.top + innerH * (1 - VOLUME_SHARE);
   const volH = innerH * VOLUME_SHARE;
 
-  // Line mode: price only changes on a trade, so the line steps rather than slopes.
-  const line = useMemo(() => {
-    const points = [{ t: token.launchedAt, p: open }, ...trades.map((tr) => ({ t: tr.timestamp, p: afterPrice(tr) }))];
-    const t0 = points[0].t;
-    const t1 = Math.max(points[points.length - 1].t, Date.now() / 1000, t0 + 60);
-    const x = (t: number) => PAD.left + ((t - t0) / (t1 - t0)) * innerW;
-    let d = `M ${x(points[0].t)} ${y(points[0].p)}`;
-    for (let i = 1; i < points.length; i++) d += ` H ${x(points[i].t)} V ${y(points[i].p)}`;
-    d += ` H ${x(t1)}`;
-    return { d, area: `${d} V ${PAD.top + priceH} H ${x(points[0].t)} Z` };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trades, open, innerW, hi, lo]);
+  // Line mode: price only changes on a trade, so the line steps rather than slopes. Each
+  // gap between trades takes log space, so a burst on launch day is not squeezed into a
+  // sliver by a quiet week after it. After the last trade the line goes dashed and
+  // unfilled: nothing happened there, and a young token's chart would otherwise be one
+  // big shaded box.
+  const t0 = token.launchedAt;
+  const lastT = trades.length ? trades[trades.length - 1].timestamp : t0;
+  const lastP = trades.length ? trades[trades.length - 1].price : open;
+  const t1 = Math.max(lastT, Date.now() / 1000, t0 + 60);
+  const span = (s: number) => 0.15 + Math.log1p(Math.max(0, s) / 60);
+  const stops = [0];
+  for (let i = 0; i < trades.length; i++) {
+    stops.push(stops[i] + span(trades[i].timestamp - (i ? trades[i - 1].timestamp : t0)));
+  }
+  const total = stops[stops.length - 1] + span(t1 - lastT);
+  // 0 is the launch, k the k-th trade.
+  const lx = (k: number) => PAD.left + LINE_INSET + (stops[k] / total) * (innerW - LINE_INSET);
+  let path = `M ${lx(0)} ${y(open)}`;
+  for (let i = 0; i < trades.length; i++) path += ` H ${lx(i + 1)} V ${y(trades[i].price)}`;
+  const area = `${path} V ${PAD.top + priceH} H ${lx(0)} Z`;
+  const tailFrom = lx(trades.length);
+  const tail = `M ${tailFrom} ${y(lastP)} H ${PAD.left + innerW}`;
+  const quiet = t1 - lastT > 3600 && PAD.left + innerW - tailFrom > 160 ? `No trades for ${ago(lastT, t1)}` : null;
+
+  // The first date sits under the first candle when there is open frame to its left.
+  const axisStart: { x: number; anchor: "start" | "end"; t: number } =
+    mode === "line"
+      ? { x: lx(0), anchor: "start", t: t0 }
+      : first * slotW > 100
+        ? { x: cx(0) + bodyW / 2, anchor: "end", t: candles[0].t }
+        : { x: PAD.left, anchor: "start", t: candles[0]?.t ?? t0 };
 
   function onMove(e: React.MouseEvent<SVGRectElement>) {
     if (!candles.length) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const i = Math.floor((e.clientX - rect.left) / slotW);
-    setHover(Math.max(0, Math.min(candles.length - 1, i)));
+    const i = Math.floor((e.clientX - rect.left) / slotW) - first;
+    setHover(i < 0 ? null : Math.min(candles.length - 1, i));
   }
 
   const h = hover === null ? null : candles[hover];
@@ -144,6 +168,13 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
             <pattern id="chart-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
               <line x1="0" y1="0" x2="0" y2="6" stroke="var(--rule)" strokeWidth="1.2" />
             </pattern>
+            <linearGradient id="chart-fade" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#fff" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </linearGradient>
+            <mask id="chart-fade-mask" maskContentUnits="objectBoundingBox">
+              <rect width="1" height="1" fill="url(#chart-fade)" />
+            </mask>
           </defs>
           <g className="grid">
             {ticks.map((v) => (
@@ -152,13 +183,16 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
             <line x1={PAD.left} x2={PAD.left + innerW} y1={volTop} y2={volTop} className="vol-rule" />
           </g>
           <g className="axis">
-            {ticks.map((v) => (
-              <text key={v} x={width - 4} y={y(v)} textAnchor="end" dominantBaseline="middle">
-                {price(v)}
-              </text>
-            ))}
-            <text x={PAD.left} y={HEIGHT - 6}>
-              {date(candles[0]?.t ?? token.launchedAt)}
+            {ticks.map((v) =>
+              // The current-price tag already reads at this height.
+              Math.abs(y(v) - y(now)) < 16 ? null : (
+                <text key={v} x={width - 4} y={y(v)} textAnchor="end" dominantBaseline="middle">
+                  {price(v)}
+                </text>
+              ),
+            )}
+            <text x={axisStart.x} y={HEIGHT - 6} textAnchor={axisStart.anchor}>
+              {date(axisStart.t)}
             </text>
             <text x={PAD.left + innerW} y={HEIGHT - 6} textAnchor="end">
               now
@@ -167,8 +201,31 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
 
           {mode === "line" ? (
             <>
-              <path className="area" d={line.area} />
-              <path className="line" d={line.d} />
+              <path className="area" d={area} mask="url(#chart-fade-mask)" />
+              <path className="line" d={path} />
+              <path className="line tail" d={tail} />
+              {quiet && (
+                <text className="quiet" x={(tailFrom + PAD.left + innerW) / 2} y={y(lastP) - 9} textAnchor="middle">
+                  {quiet}
+                </text>
+              )}
+              <circle className="mark launch" cx={lx(0)} cy={y(open)} r={3.5}>
+                <title>Launch price {price(open)}</title>
+              </circle>
+              {trades.length <= MAX_MARKS &&
+                trades.map((tr, i) => (
+                  <circle
+                    key={`${tr.tx}-${i}`}
+                    className={`mark ${tr.isBuy ? "up" : "down"}`}
+                    cx={lx(i + 1)}
+                    cy={y(tr.price)}
+                    r={3.5}
+                  >
+                    <title>
+                      {tr.isBuy ? "Buy" : "Sell"}, {quote(BigInt(tr.quote))} {QUOTE_SYMBOL} · {date(tr.timestamp)}
+                    </title>
+                  </circle>
+                ))}
             </>
           ) : (
             candles.map((c, i) => {
@@ -193,22 +250,25 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
           )}
 
           <g className="now-line">
-            <line x1={PAD.left} x2={PAD.left + innerW} y1={y(now)} y2={y(now)} />
+            {/* On the line the price itself runs into the tag; a second, dashed line would sit on top of it. */}
+            {mode === "candles" && <line x1={PAD.left} x2={PAD.left + innerW} y1={y(now)} y2={y(now)} />}
             <rect x={PAD.left + innerW + 2} y={y(now) - 9} width={PAD.right - 4} height={18} />
             <text x={PAD.left + innerW + 6} y={y(now)} dominantBaseline="middle">
               {price(now)}
             </text>
           </g>
 
-          <rect
-            x={PAD.left}
-            y={0}
-            width={innerW}
-            height={HEIGHT}
-            fill="transparent"
-            onMouseMove={onMove}
-            onMouseLeave={() => setHover(null)}
-          />
+          {mode === "candles" && (
+            <rect
+              x={PAD.left}
+              y={0}
+              width={innerW}
+              height={HEIGHT}
+              fill="transparent"
+              onMouseMove={onMove}
+              onMouseLeave={() => setHover(null)}
+            />
+          )}
         </svg>
         {trades.length === 0 && <div className="chart-empty">No trades yet. The curve starts here.</div>}
         {mode === "candles" && h && hover !== null && (
@@ -228,7 +288,8 @@ export function PriceChart({ token, trades }: { token: TokenRow; trades: TradeRo
       </div>
       {graduated && (
         <p className="chart-note">
-          Candles show the bonding curve. The marked line is the token&apos;s price in its Ekubo pool now, {compact(Number(now) * 1e9)} {QUOTE_SYMBOL} market cap.
+          Up to graduation this is the bonding curve; after it, trades in the token&apos;s Ekubo pool. At the pool&apos;s price now the
+          market cap is {compact(now * 1e9)} {QUOTE_SYMBOL}.
         </p>
       )}
     </div>

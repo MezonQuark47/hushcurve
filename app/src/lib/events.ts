@@ -7,6 +7,8 @@ export const SELECTORS = {
   completed: hash.getSelectorFromName("Completed"),
   graduated: hash.getSelectorFromName("Graduated"),
   creatorFeesAdded: hash.getSelectorFromName("CreatorFeesAdded"),
+  /** Emitted by both Ekubo's core and the PrivateSwap helper, with different layouts. */
+  swapped: hash.getSelectorFromName("Swapped"),
 };
 
 type Raw = { keys: string[]; data: string[]; block_number?: number; transaction_hash: string };

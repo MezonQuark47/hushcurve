@@ -5,7 +5,6 @@ import { Board } from "@/components/Board";
 import { Spotlight } from "@/components/Spotlight";
 import { useFeedContext } from "@/components/FeedProvider";
 import { Party, Redacted } from "@/components/Redacted";
-import { spotPrice } from "@/lib/curve";
 import { QUOTE_SYMBOL } from "@/lib/config";
 import { compact, date, percent, price, quote } from "@/lib/format";
 import type { TradeRow } from "@/lib/types";
@@ -89,7 +88,6 @@ function Figure({ label, value, unit }: { label: string; value: string; unit?: s
 
 function Exhibit({ trade }: { trade: TradeRow | null }) {
   const specimen = !trade;
-  const p = trade ? spotPrice({ virtualQuote: BigInt(trade.virtualQuote), virtualTokens: BigInt(trade.virtualTokens) }) : 0;
   const withheld = specimen || trade.private;
 
   return (
@@ -108,7 +106,7 @@ function Exhibit({ trade }: { trade: TradeRow | null }) {
         <dt>Value</dt>
         <dd>{trade ? quote(BigInt(trade.quote)) : "2.40"} {QUOTE_SYMBOL}</dd>
         <dt>Price after</dt>
-        <dd>{trade ? price(p) : "0.0{7}318"} {QUOTE_SYMBOL}</dd>
+        <dd>{trade ? price(trade.price) : "0.0{7}318"} {QUOTE_SYMBOL}</dd>
         <dt>When</dt>
         <dd>{trade ? date(trade.timestamp) : "12 Dec, 14:02"}</dd>
         <dt>Wallet</dt>

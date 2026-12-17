@@ -1,5 +1,4 @@
 import { EXPLORER, QUOTE_SYMBOL } from "@/lib/config";
-import { spotPrice } from "@/lib/curve";
 import { ago, compact, price, quote } from "@/lib/format";
 import type { TradeRow } from "@/lib/types";
 import { Party } from "./Redacted";
@@ -22,19 +21,22 @@ export function Tape({ trades, now }: { trades: TradeRow[]; now: number }) {
         </tr>
       </thead>
       <tbody>
-        {[...trades].reverse().map((t) => (
-          <tr key={`${t.tx}-${t.tokensLeft}`}>
+        {[...trades].reverse().map((t, i) => (
+          <tr key={`${t.tx}-${trades.length - i}`}>
             <td className="mono muted" style={{ fontSize: 12 }}>
               {ago(t.timestamp, now)} ago
             </td>
             <td>
               <span className={`side ${t.isBuy ? "buy" : "sell"}`}>{t.isBuy ? "Buy" : "Sell"}</span>
+              {t.venue === "ekubo" && (
+                <span className="venue" title="Traded in the token's Ekubo pool, after graduation">
+                  Ekubo
+                </span>
+              )}
             </td>
             <td className="num">{compact(BigInt(t.tokens))}</td>
             <td className="num">{quote(BigInt(t.quote))}</td>
-            <td className="num">
-              {price(spotPrice({ virtualQuote: BigInt(t.virtualQuote), virtualTokens: BigInt(t.virtualTokens) }))}
-            </td>
+            <td className="num">{price(t.price)}</td>
             <td>
               <Party address={t.trader} />
             </td>

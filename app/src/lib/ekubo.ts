@@ -3,7 +3,7 @@
 // so the number shown is the number the swap will produce at this block.
 import type { Call } from "starknet";
 import { EKUBO_CORE, EKUBO_ROUTER, MIGRATOR, QUOTE, QUOTE_DECIMALS } from "./config";
-import { hex, u256 } from "./felt";
+import { hex, normalize, u256 } from "./felt";
 import { call } from "./rpc";
 
 const MIN_SQRT_RATIO = 18446748437148339061n;
@@ -52,12 +52,41 @@ export function swapCalls(key: PoolKey, tokenIn: string, tokenOut: string, amoun
   ];
 }
 
-/** Pool price in whole quote per whole token. Ekubo prices raw units, so decimals are put back. */
+/** Pool price in whole quote per whole token. */
 export async function poolPrice(token: string): Promise<number> {
   const key = await poolKey(token);
   const r = await call(EKUBO_CORE, "get_pool_price", key);
-  const sqrt = BigInt(r[0]) + (BigInt(r[1]) << 128n);
+  return sqrtRatioPrice(BigInt(r[0]) + (BigInt(r[1]) << 128n), BigInt(key[0]) === BigInt(token));
+}
+
+/** Ekubo's sqrt ratio as whole quote per whole token. Ekubo prices raw units, so decimals are put back. */
+export function sqrtRatioPrice(sqrt: bigint, tokenIsToken0: boolean): number {
   const ratio = Number((sqrt * sqrt) >> 128n) / 2 ** 128; // token1 per token0, raw
-  const raw = BigInt(key[0]) === BigInt(token) ? ratio : 1 / ratio; // quote base units per token base unit
+  const raw = tokenIsToken0 ? ratio : 1 / ratio; // quote base units per token base unit
   return raw * 10 ** (18 - QUOTE_DECIMALS);
+}
+
+/** The core's `Swapped` event. A positive delta was paid into the pool, a negative one left it. */
+export type PoolSwap = {
+  token0: string;
+  token1: string;
+  extension: string;
+  delta0: bigint;
+  delta1: bigint;
+  sqrtRatioAfter: bigint;
+};
+
+// Data layout: locker, pool key (5), swap parameters (5), delta (2 × i129), sqrt ratio
+// after (u256), tick after (i129), liquidity after.
+export function decodeSwapped(d: string[]): PoolSwap {
+  if (d.length < 21) throw new Error("Swapped event is shorter than expected");
+  const signed = (mag: string, sign: string) => (BigInt(sign) === 0n ? BigInt(mag) : -BigInt(mag));
+  return {
+    token0: normalize(d[1]),
+    token1: normalize(d[2]),
+    extension: normalize(d[5]),
+    delta0: signed(d[12], d[13]),
+    delta1: signed(d[14], d[15]),
+    sqrtRatioAfter: BigInt(d[16]) + (BigInt(d[17]) << 128n),
+  };
 }

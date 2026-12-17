@@ -24,7 +24,7 @@ export type TokenRow = {
   poolHeld: string | null;
   /** Quote per token in the Ekubo pool, once graduated. The curve's last price stops meaning anything then. */
   dexPrice: number | null;
-  /** Curve volume over the last 24 hours, for the trending sort. */
+  /** Volume over the last 24 hours, curve and Ekubo pool together, for the trending sort. */
   volume24h: string;
   /** Everything this token has earned its creator so far, claimed or not. */
   creatorEarned: string;
@@ -40,10 +40,9 @@ export type TradeRow = {
   isBuy: boolean;
   quote: string;
   tokens: string;
-  fee: string;
-  virtualQuote: string;
-  virtualTokens: string;
-  tokensLeft: string;
+  /** Quote per whole token once the trade settled: the curve's spot price, or the Ekubo pool's after graduation. */
+  price: number;
+  venue: "curve" | "ekubo";
   timestamp: number;
   tx: string;
   block: number;
