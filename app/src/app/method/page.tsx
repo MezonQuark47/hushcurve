@@ -10,6 +10,7 @@ import {
   POOL,
   QUOTE,
   QUOTE_SYMBOL,
+  SWAP_HELPER,
 } from "@/lib/config";
 import { GRADUATION_SURPLUS } from "@/lib/curve";
 import { compact } from "@/lib/format";
@@ -178,6 +179,11 @@ export default function MethodPage() {
         Ekubo migrator:{" "}
         <a href={`${EXPLORER}/contract/${MIGRATOR}`} target="_blank" rel="noreferrer">
           {MIGRATOR}
+        </a>
+        <br />
+        Private swap helper:{" "}
+        <a href={`${EXPLORER}/contract/${SWAP_HELPER}`} target="_blank" rel="noreferrer">
+          {SWAP_HELPER}
         </a>
         <br />
         STRK20 pool:{" "}
