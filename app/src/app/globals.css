@@ -1060,8 +1060,18 @@ a {
 
 .chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 10px 0 18px;
+}
+
+/* Four amounts and Max have to fit the slip's width, or the slip grows past its column. */
+.slip > .chips {
+  gap: 4px;
+}
+
+.slip > .chips button {
+  padding: 4px 7px;
 }
 
 .chips button {
@@ -1142,6 +1152,7 @@ a {
 
 .receipt dt {
   color: var(--ink-2);
+  white-space: nowrap;
 }
 
 .receipt dd {
@@ -1153,6 +1164,12 @@ a {
 
 .graduation {
   margin: 0 0 18px;
+}
+
+/* Under a graduated token's slip the panel follows the button or the balances, not the top. */
+.slip .btn + .graduation,
+.slip .holdings + .graduation {
+  margin: 26px 0 0;
 }
 
 .graduation p {
@@ -1695,7 +1712,8 @@ a {
 
 /* Two cards in one column: a sticky slip would ride over the one below it. Still
    positioned, so the perforated edge stays on the card. */
-.side-col .slip {
+.side-col .slip,
+.vault-forms .slip {
   position: relative;
 }
 
